@@ -188,6 +188,47 @@ class PaperTradingApiTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             self.assertNotIn("google_user", session)
 
+    def test_github_signin_redirect_requires_valid_mode(self):
+        invalid = self.client.get("/auth/github?mode=unknown")
+        self.assertEqual(invalid.status_code, 400)
+
+        with patch.object(
+            flask_app.oauth.github,
+            "authorize_redirect",
+            return_value=flask_app.redirect("https://github.com/login/oauth/authorize"),
+        ) as authorize_redirect:
+            response = self.client.get("/auth/github?mode=login")
+
+        self.assertEqual(response.status_code, 302)
+        authorize_redirect.assert_called_once()
+        self.assertTrue(authorize_redirect.call_args.args[0].endswith("/auth/github/callback"))
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["auth_mode"], "login")
+
+    def test_github_callback_creates_provider_scoped_authenticated_session(self):
+        class GitHubResponse:
+            is_success = True
+
+            @staticmethod
+            def json():
+                return {"id": 12345, "login": "macrovania-user", "name": None, "email": None}
+
+        with self.client.session_transaction() as session:
+            session["auth_mode"] = "signup"
+        with patch.object(flask_app.oauth.github, "authorize_access_token", return_value={}):
+            with patch.object(flask_app.oauth.github, "get", return_value=GitHubResponse()):
+                response = self.client.get("/auth/github/callback")
+
+        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session["authenticated_user"]["id"], "github:12345")
+            self.assertEqual(session["authenticated_user"]["provider"], "github")
+            self.assertEqual(session["authenticated_user"]["name"], "macrovania-user")
+            self.assertNotIn("auth_mode", session)
+        account_response = self.client.get("/api/account")
+        self.assertEqual(account_response.status_code, 200)
+        self.assertEqual(account_response.get_json()["account"]["balance"], 100.0)
+
 
 if __name__ == "__main__":
     unittest.main()

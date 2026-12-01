@@ -1,5 +1,13 @@
 # Macrovania
 
+## Sign-in providers
+
+Google and GitHub sign-in both use the same authenticated paper-trading flow.
+GitHub OAuth requires `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env`.
+Set the GitHub OAuth app's authorization callback URL to
+`<your-app-origin>/auth/github/callback` (for example,
+`http://127.0.0.1:5000/auth/github/callback` for local development).
+
 ## Paper trading
 
 The authenticated web app starts each new Google account with the virtual balance
