@@ -51,6 +51,21 @@ nav {
     gap: 30px;
 }
 
+nav a[aria-current="page"] {
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.navbar form {
+    margin: 0;
+}
+
+.signout-button {
+    padding: 9px 15px;
+    background: #334155;
+    font-size: 0.85rem;
+}
+
 .nav-status,
 .market-label {
     display: flex;
@@ -193,6 +208,18 @@ p {
     max-width: 420px;
 }
 
+.market-controls select {
+    width: 100%;
+    max-width: 260px;
+    margin-left: 10px;
+    background: #172033;
+    color: white;
+    border: 1px solid #334155;
+    border-radius: 9px;
+    padding: 13px 15px;
+    font: inherit;
+}
+
 /* Stock cards */
 
 .stock-grid {
@@ -251,6 +278,43 @@ p {
 .stock-change-neutral,
 .stock-change-unavailable {
     color: #94a3b8;
+}
+
+.stock-signal {
+    display: inline-block;
+    padding: 4px 9px;
+    border: 1px solid;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.stock-signal-strong-buy {
+    color: #22c55e;
+    border-color: #22c55e;
+    font-weight: 800;
+}
+
+.stock-signal-good-trade {
+    color: #4ade80;
+    border-color: #4ade80;
+}
+
+.stock-signal-hold,
+.stock-signal-unavailable {
+    color: #cbd5e1;
+    border-color: #64748b;
+}
+
+.stock-signal-good-sell {
+    color: #f87171;
+    border-color: #f87171;
+}
+
+.stock-signal-strong-sell {
+    color: #ef4444;
+    border-color: #ef4444;
+    font-weight: 800;
 }
 
 .stock-category {
@@ -352,6 +416,73 @@ p {
 
 .empty-state h3 {
     margin-bottom: 8px;
+}
+
+.portfolio-balance {
+    margin: 12px 0;
+}
+
+.portfolio-chart-wrap {
+    width: 100%;
+    margin-top: 20px;
+    overflow: hidden;
+    background: #0d1729;
+    border: 1px solid #263750;
+    border-radius: 12px;
+}
+
+#portfolio-chart {
+    display: block;
+    width: 100%;
+    height: 300px;
+}
+
+.portfolio-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 14px;
+}
+
+.portfolio-chart-legend span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #cbd5e1;
+    font-size: 0.85rem;
+}
+
+.portfolio-chart-legend i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+.legend-account {
+    background: #38bdf8;
+}
+
+.legend-holdings {
+    background: #a78bfa;
+}
+
+.page-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.page-link-card {
+    padding: 14px 18px;
+    background: #14213a;
+    border: 1px solid #293b56;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+.page-link-card:hover {
+    border-color: #3b82f6;
 }
 
 /* Inputs */

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Portfolio{% endblock %}
+
+{% block content %}
+    <section class="content-card">
+        <p class="eyebrow">YOUR INVESTMENTS</p>
+        <h1>My Portfolio</h1>
+        <h2 id="virtual-balance" class="portfolio-balance">Loading...</h2>
+        <p id="portfolio-summary">Loading your paper-trading account...</p>
+        <div id="portfolio-holdings" class="portfolio-holdings"></div>
+        <div id="portfolio-empty" class="empty-state" hidden>
+            <h3>Your portfolio is waiting.</h3>
+            <p>Visit Markets to start building your virtual portfolio.</p>
+        </div>
+    </section>
+
+    <section class="content-card">
+        <p class="eyebrow">PORTFOLIO PERFORMANCE</p>
+        <h2>Value over time</h2>
+        <p id="portfolio-history-summary">Loading recorded values...</p>
+        <div class="portfolio-chart-wrap">
+            <canvas
+                id="portfolio-chart"
+                role="img"
+                aria-label="Graph showing total account value and holdings market value over time">
+                Your browser does not support the portfolio chart.
+            </canvas>
+        </div>
+        <div class="portfolio-chart-legend">
+            <span><i class="legend-account"></i>Total account value</span>
+            <span><i class="legend-holdings"></i>Holdings market value</span>
+        </div>
+        <p class="market-disclaimer">
+            Each point is saved when you open this page, using the latest available market prices.
+            New history starts now; older values are not estimated.
+        </p>
+    </section>
+{% endblock %}

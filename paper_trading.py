@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 
 
@@ -55,6 +56,15 @@ def _connect(database_path):
             request_fingerprint TEXT NOT NULL,
             response TEXT NOT NULL,
             PRIMARY KEY (user_id, request_id),
+            FOREIGN KEY (user_id) REFERENCES accounts(user_id)
+        );
+        CREATE TABLE IF NOT EXISTS portfolio_snapshots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            snapshot_at TEXT NOT NULL,
+            cash_cents INTEGER NOT NULL,
+            holdings_value_cents INTEGER NOT NULL,
+            portfolio_value_cents INTEGER NOT NULL,
             FOREIGN KEY (user_id) REFERENCES accounts(user_id)
         );
         """
@@ -119,6 +129,96 @@ def get_previous_trade(database_path, user_id, request_id, ticker, side, quantit
                 "duplicate_submission",
             )
         return json.loads(previous["response"])
+    finally:
+        connection.close()
+
+
+def record_portfolio_snapshot(database_path, user_id, prices):
+    connection = _connect(database_path)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        account = connection.execute(
+            "SELECT balance_cents, holdings FROM accounts WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if account is None:
+            raise TradeError("The paper-trading account was not found.", 404, "account_not_found")
+
+        holdings = json.loads(account["holdings"])
+        holdings_value_cents = 0
+        for ticker, holding in holdings.items():
+            try:
+                price = Decimal(str(prices[ticker]))
+            except (KeyError, InvalidOperation, TypeError, ValueError):
+                raise TradeError(
+                    "A current price is unavailable for one or more holdings.",
+                    503,
+                    "price_unavailable",
+                )
+            if not price.is_finite() or price <= 0:
+                raise TradeError(
+                    "A current price is unavailable for one or more holdings.",
+                    503,
+                    "price_unavailable",
+                )
+
+            try:
+                with localcontext() as context:
+                    context.prec = 50
+                    holding_value_cents = int(
+                        (price * holding["shares"] * 100).quantize(
+                            Decimal("1"), rounding=ROUND_HALF_UP
+                        )
+                    )
+            except InvalidOperation:
+                raise TradeError("The portfolio value is outside the supported range.", 400, "invalid_portfolio_value")
+            holdings_value_cents += holding_value_cents
+            if holdings_value_cents > MAX_CENTS:
+                raise TradeError("The portfolio value is outside the supported range.", 400, "invalid_portfolio_value")
+
+        portfolio_value_cents = account["balance_cents"] + holdings_value_cents
+        if portfolio_value_cents > MAX_CENTS:
+            raise TradeError("The portfolio value is outside the supported range.", 400, "invalid_portfolio_value")
+
+        snapshot_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        connection.execute(
+            """
+            INSERT INTO portfolio_snapshots
+                (user_id, snapshot_at, cash_cents, holdings_value_cents, portfolio_value_cents)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                user_id,
+                snapshot_at,
+                account["balance_cents"],
+                holdings_value_cents,
+                portfolio_value_cents,
+            ),
+        )
+        rows = connection.execute(
+            """
+            SELECT snapshot_at, cash_cents, holdings_value_cents, portfolio_value_cents
+            FROM (
+                SELECT snapshot_at, cash_cents, holdings_value_cents, portfolio_value_cents
+                FROM portfolio_snapshots
+                WHERE user_id = ?
+                ORDER BY snapshot_at DESC
+                LIMIT 100
+            )
+            ORDER BY snapshot_at ASC
+            """,
+            (user_id,),
+        ).fetchall()
+        connection.commit()
+        return [
+            {
+                "timestamp": row["snapshot_at"],
+                "cash_balance": row["cash_cents"] / 100,
+                "holdings_value": row["holdings_value_cents"] / 100,
+                "portfolio_value": row["portfolio_value_cents"] / 100,
+            }
+            for row in rows
+        ]
     finally:
         connection.close()
 

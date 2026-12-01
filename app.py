@@ -6,7 +6,13 @@ from dotenv import load_dotenv
 from authlib.integrations.flask_client import OAuth
 from stocks import STOCKS 
 from main import get_stock_data, API_KEY
-from paper_trading import TradeError, execute_trade, get_account, get_previous_trade
+from paper_trading import (
+    TradeError,
+    execute_trade,
+    get_account,
+    get_previous_trade,
+    record_portfolio_snapshot,
+)
 import time
 
 stock_cache = {
@@ -108,7 +114,38 @@ def home():
 def macrovania():
     if not _authenticated_user_id():
         return redirect(url_for("login"))
-    return render_template("macrovania.html")
+    return redirect(url_for("overview"))
+
+
+def _render_authenticated_page(template, active_page):
+    if not _authenticated_user_id():
+        return redirect(url_for("login"))
+    return render_template(
+        template,
+        active_page=active_page,
+        stock_count=len(STOCKS),
+    )
+
+
+@app.route("/overview")
+def overview():
+    return _render_authenticated_page("overview.html", "overview")
+
+
+@app.route("/markets")
+def markets():
+    return _render_authenticated_page("markets.html", "markets")
+
+
+@app.route("/portfolio")
+def portfolio():
+    return _render_authenticated_page("portfolio.html", "portfolio")
+
+
+@app.route("/signout", methods=["POST"])
+def signout():
+    session.clear()
+    return redirect(url_for("home"))
 
 @app.route("/api/stocks")
 def stock_catalog():
@@ -177,6 +214,54 @@ def account():
     except TradeError as error:
         return jsonify(error=str(error), code=error.error_code), error.status_code
     return jsonify(account=user_account)
+
+
+def _latest_available_price(ticker):
+    if time.time() - stock_cache["last_updated"] < CACHE_DURATION:
+        cached_price = stock_cache["prices"].get(ticker, {}).get("price")
+        if cached_price is not None:
+            return cached_price
+
+    stock_data = get_stock_data(ticker, API_KEY)
+    if stock_data is None:
+        return None
+    return stock_data[0]
+
+
+@app.route("/api/portfolio-history")
+def portfolio_history():
+    user_id = _authenticated_user_id()
+    if not user_id:
+        return jsonify(error="Please log in to view your portfolio.", code="authentication_required"), 401
+
+    try:
+        user_account = get_account(
+            app.config["DATABASE"],
+            user_id,
+            app.config["PAPER_STARTING_BALANCE"],
+        )
+        current_prices = {}
+        for ticker in user_account["holdings"]:
+            price = _latest_available_price(ticker)
+            if price is None:
+                return jsonify(
+                    error=f"Unable to get the latest price for {ticker}; no snapshot was recorded.",
+                    code="price_unavailable",
+                ), 503
+            current_prices[ticker] = price
+
+        snapshots = record_portfolio_snapshot(
+            app.config["DATABASE"],
+            user_id,
+            current_prices,
+        )
+    except TradeError as error:
+        return jsonify(error=str(error), code=error.error_code), error.status_code
+
+    return jsonify(
+        starting_balance=user_account["starting_balance"],
+        snapshots=snapshots,
+    )
 
 
 @app.route("/api/trades", methods=["POST"])
@@ -248,7 +333,7 @@ def trade():
 
 @app.after_request
 def prevent_private_api_caching(response):
-    if request.endpoint in {"account", "trade"}:
+    if request.endpoint in {"account", "portfolio_history", "trade"}:
         response.headers["Cache-Control"] = "no-store"
     return response
 

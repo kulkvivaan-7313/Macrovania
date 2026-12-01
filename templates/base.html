@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Macrovania | {% block title %}{% endblock %}</title>
+    <link rel="icon" type="image/png"
+        href="{{ url_for('static', filename='images/mvia-logo.png') }}">
+    <link rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <header class="navbar">
+        <div class="brand">
+            <img src="{{ url_for('static', filename='images/mvia-logo.png') }}"
+                alt="Macrovania Logo" class="logo">
+            <h2>Macrovania</h2>
+        </div>
+
+        <nav>
+            <a href="{{ url_for('overview') }}"
+                {% if active_page == "overview" %}aria-current="page"{% endif %}>Overview</a>
+            <a href="{{ url_for('markets') }}"
+                {% if active_page == "markets" %}aria-current="page"{% endif %}>Markets</a>
+            <a href="{{ url_for('portfolio') }}"
+                {% if active_page == "portfolio" %}aria-current="page"{% endif %}>Portfolio</a>
+        </nav>
+
+        <form action="{{ url_for('signout') }}" method="post">
+            <button type="submit" class="signout-button">Sign Out</button>
+        </form>
+    </header>
+
+    <main class="dashboard">
+        {% block content %}{% endblock %}
+        <footer class="footer">
+            <p>Macrovania &copy; 2026</p>
+            <p>Real markets. Virtual capital.</p>
+        </footer>
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+</body>
+
+</html>

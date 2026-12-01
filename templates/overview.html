@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+    <section class="welcome">
+        <p class="eyebrow">YOUR FINANCIAL DASHBOARD</p>
+        <h1>Welcome to Macrovania.</h1>
+        <p>Real markets. Virtual capital.</p>
+    </section>
+
+    <section class="stats">
+        <div class="stat-card">
+            <p>Virtual Balance</p>
+            <h2 id="virtual-balance">Loading...</h2>
+            <span class="stat-description">Available paper cash</span>
+        </div>
+        <div class="stat-card">
+            <p>Market Watch</p>
+            <h2>{{ "%02d"|format(stock_count) }}</h2>
+            <span class="stat-description">Companies tracked</span>
+        </div>
+        <div class="stat-card">
+            <p>Paper Trading</p>
+            <h2>Ready</h2>
+            <span class="stat-description">Practice with virtual money</span>
+        </div>
+    </section>
+
+    <section class="content-card">
+        <p class="eyebrow">GET STARTED</p>
+        <h2>Explore Macrovania</h2>
+        <p>Visit Markets to explore stocks and place paper trades, or Portfolio to review your holdings.</p>
+        <div class="page-links">
+            <a class="page-link-card" href="{{ url_for('markets') }}">Go to Markets</a>
+            <a class="page-link-card" href="{{ url_for('portfolio') }}">View Portfolio</a>
+        </div>
+    </section>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}Markets{% endblock %}
+
+{% block content %}
+    <section class="content-card">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">MARKET OVERVIEW</p>
+                <h1>Market Watch</h1>
+                <p>Track companies and market movements, then practice trading with virtual money.</p>
+            </div>
+            <span class="market-label">
+                <span class="status-dot"></span>
+                IEX DATA
+            </span>
+        </div>
+
+        <div class="market-controls">
+            <input
+                type="text"
+                id="stock-search"
+                placeholder="Search companies or tickers..."
+                aria-label="Search stocks">
+            <select id="category-filter" aria-label="Filter stocks by category">
+                <option value="">All categories</option>
+            </select>
+        </div>
+
+        <div id="stock-list" class="stock-grid">
+            <p class="loading-message">Loading stocks...</p>
+        </div>
+        <p id="trade-message" class="trade-message" role="status" aria-live="polite"></p>
+
+        <p class="market-disclaimer">
+            Market data is provided through Alpaca's IEX feed.
+            Prices may reflect the latest available trade rather than a current trade.
+        </p>
+    </section>
+{% endblock %}

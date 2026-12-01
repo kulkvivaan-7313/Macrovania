@@ -14,6 +14,7 @@ class PaperTradingApiTests(unittest.TestCase):
             DATABASE=os.path.join(self.temp_dir.name, "accounts.sqlite3"),
             PAPER_STARTING_BALANCE="100.00",
         )
+        flask_app.stock_cache.update(prices={}, last_updated=0)
         self.client = flask_app.app.test_client()
         with self.client.session_transaction() as session:
             session["google_user"] = {"sub": "google-user-1", "email": "user@example.com"}
@@ -93,6 +94,35 @@ class PaperTradingApiTests(unittest.TestCase):
         self.assertEqual(account["balance"], 100.0)
         self.assertEqual(account["holdings"], {})
 
+    def test_portfolio_history_records_real_values_over_time(self):
+        self.submit_trade("NVDA", "buy", 1)
+
+        with patch("app.get_stock_data", return_value=(12.00, {})):
+            first = self.client.get("/api/portfolio-history")
+        with patch("app.get_stock_data", return_value=(14.00, {})):
+            second = self.client.get("/api/portfolio-history")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        snapshots = second.get_json()["snapshots"]
+        self.assertEqual(len(snapshots), 2)
+        self.assertEqual(snapshots[0]["holdings_value"], 12.0)
+        self.assertEqual(snapshots[0]["portfolio_value"], 102.0)
+        self.assertEqual(snapshots[1]["holdings_value"], 14.0)
+        self.assertEqual(snapshots[1]["portfolio_value"], 104.0)
+        self.assertEqual(second.headers["Cache-Control"], "no-store")
+
+    def test_portfolio_history_does_not_save_snapshot_without_a_price(self):
+        self.submit_trade("NVDA", "buy", 1)
+        with patch("app.get_stock_data", return_value=None):
+            unavailable = self.client.get("/api/portfolio-history")
+        with patch("app.get_stock_data", return_value=(12.00, {})):
+            available = self.client.get("/api/portfolio-history")
+
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(available.status_code, 200)
+        self.assertEqual(len(available.get_json()["snapshots"]), 1)
+
     def test_submission_key_prevents_duplicate_trades_and_account_isolation(self):
         first = self.submit_trade("NVDA", "buy", 2, request_id="same-key")
         duplicate = self.submit_trade("NVDA", "buy", 2, request_id="same-key")
@@ -131,7 +161,32 @@ class PaperTradingApiTests(unittest.TestCase):
         self.assertEqual(trade_response.mimetype, "application/json")
         self.assertEqual(account_response.headers["Cache-Control"], "no-store")
         self.assertEqual(trade_response.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get("/api/portfolio-history").status_code, 401)
         self.assertEqual(self.client.get("/macrovania").status_code, 302)
+        for path in ("/overview", "/markets", "/portfolio"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 302)
+
+    def test_dashboard_pages_render_for_authenticated_users(self):
+        pages = (
+            ("/overview", b"Welcome to Macrovania."),
+            ("/markets", b"Market Watch"),
+            ("/portfolio", b"My Portfolio"),
+        )
+
+        for path, expected_content in pages:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(expected_content, response.data)
+                self.assertIn(b"Sign Out", response.data)
+
+    def test_signout_clears_the_login_session(self):
+        response = self.client.post("/signout")
+
+        self.assertEqual(response.status_code, 302)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("google_user", session)
 
 
 if __name__ == "__main__":

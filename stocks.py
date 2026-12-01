@@ -2,54 +2,88 @@
 STOCKS = {
     "NVDA": {
         "name": "NVIDIA Corporation",
-        "category": "Semiconductors",
+        "category": "Technology",
+        "sector": "Semiconductors",
         "exchange": "NASDAQ",
     },
     "TSLA": {
         "name": "Tesla, Inc.",
         "category": "Automobiles",
+        "sector": "Electric Vehicles",
         "exchange": "NASDAQ",
 
     },
     "META": {
         "name": "Meta Platforms, Inc.",
-        "category": "Internet Content & Information",
+        "category": "Technology",
+        "sector": "Internet Content & Information",
         "exchange": "NASDAQ",
 
     },
     "ACGL": {
         "name": "Arch Capital Group Ltd.",
-        "category": "Insurance",
+        "category": "Financials",
+        "sector": "Insurance",
         "exchange": "NASDAQ",
     },
     "CECO": {
         "name": "CECO Environmental Corp.",
-        "category": "Environmental & Facilities Services",
+        "category": "Industrials",
+        "sector": "Environmental, Facilities & Services",
         "exchange": "NASDAQ",
 
     },
     "AMZN": {
         "name": "Amazon.com, Inc.",
-        "category": "Internet Retail",
+        "category": "Technology",
+        "sector": "Internet Retail",
         "exchange": "NASDAQ",
 
     },
     "MSFT": {
         "name": "Microsoft Corporation",
-        "category": "Software—Infrastructure",
+        "category": "Technology",
+        "sector": "Software—Infrastructure",
         "exchange": "NASDAQ",
 
     },
     "GOOGL": {
         "name": "Alphabet Inc.",
-        "category": "Internet Content & Information",
+        "category": "Technology",
+        "sector": "Internet Content & Information",
         "exchange": "NASDAQ",
 
     },
     "AAPL": {
         "name": "Apple Inc.",
-        "category": "Consumer Electronics",
+        "category": "Technology",
+        "sector": "Consumer Electronics",
         "exchange": "NASDAQ",
 
-    }
+    },
+    "TTWO": {
+        "name": "Take-Two Interactive Software, Inc.",
+        "category": "Technology",
+        "sector": "Electronic Gaming & Multimedia",
+        "exchange": "NASDAQ",
+
+    },
+    "GM": {
+        "name": "General Motors Company",
+        "category": "Automobiles",
+        "sector": "Automobiles",
+        "exchange": "NYSE",
+    },
+    "TM": {
+        "name": "Toyota Motor Corporation",
+        "category": "Automobiles",
+        "sector": "Automobiles",
+        "exchange": "NYSE",
+    },
+    "HMC": {
+        "name": "Honda Motor Co., Ltd.",
+        "category": "Automobiles",
+        "sector": "Automobiles",
+        "exchange": "NYSE",
+    },
 }
