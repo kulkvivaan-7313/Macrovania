@@ -9,7 +9,7 @@ const portfolioEmpty = document.getElementById("portfolio-empty");
 const portfolioChart = document.getElementById("portfolio-chart");
 const portfolioHistorySummary = document.getElementById("portfolio-history-summary");
 const virtualBalance = document.getElementById("virtual-balance");
-
+// Fetches JSON data from the specified URL with the given options, handling errors and returning the parsed JSON.
 async function fetchJson(url, options) {
     const response = await fetch(url, options);
     let data;
@@ -23,7 +23,7 @@ async function fetchJson(url, options) {
     }
     return data;
 }
-
+// Renders the account information, including virtual balance and portfolio holdings.
 function renderAccount(account) {
     if (virtualBalance) {
         virtualBalance.textContent = `$${account.balance.toFixed(2)}`;
@@ -45,7 +45,7 @@ function renderAccount(account) {
         `).join("");
     }
 }
-
+// Loads the account information from the server and renders it, handling any errors that may occur.
 async function loadAccount() {
     if (!virtualBalance && !portfolioSummary) {
         return;
@@ -104,7 +104,7 @@ function renderPortfolioChart(snapshots) {
         ? left + plotWidth / 2
         : left + index * plotWidth / (snapshots.length - 1);
     const yFor = value => top + (maximum - value) / (maximum - minimum) * plotHeight;
-
+// Draw grid lines and labels for the y-axis values.
     context.font = "12px Inter, sans-serif";
     context.textAlign = "right";
     context.textBaseline = "middle";
@@ -123,7 +123,7 @@ function renderPortfolioChart(snapshots) {
             y
         );
     }
-
+// Draw the portfolio value and holdings value series on the chart.
     function drawSeries(key, color) {
         context.strokeStyle = color;
         context.fillStyle = color;
@@ -198,26 +198,28 @@ async function loadPortfolioHistory() {
         portfolioHistorySummary.textContent = error.message;
     }
 }
-
+// Classifies the market move based on the percentage change and returns a label and CSS class for styling.
 function classifyMarketMove(changePercent) {
     if (!Number.isFinite(changePercent)) {
         return { label: "Unavailable", className: "stock-signal-unavailable" };
     }
 
     const roundedChange = Number(changePercent.toFixed(2));
+
     if (roundedChange >= 5) {
-        return { label: "STRONG BUY", className: "stock-signal-strong-buy" };
+        return { label: "Strong Positive", className: "stock-signal-strong-buy" };
     }
-    if (roundedChange >= 1.01) {
-        return { label: "Good Trade", className: "stock-signal-good-trade" };
+    if (roundedChange >= 1) {
+        return { label: "Positive", className: "stock-signal-good-trade" };
     }
     if (roundedChange >= -1) {
-        return { label: "HOLD", className: "stock-signal-hold" };
+        return { label: "Neutral", className: "stock-signal-hold" };
     }
-    if (roundedChange >= -4.99) {
-        return { label: "Good Sell", className: "stock-signal-good-sell" };
+    if (roundedChange >= -5) {
+        return { label: "Negative", className: "stock-signal-good-sell" };
     }
-    return { label: "STRONG SELL", className: "stock-signal-strong-sell" };
+
+    return { label: "Strong Negative", className: "stock-signal-strong-sell" };
 }
 
 function renderStockCard(ticker, stock, stockPrice) {
