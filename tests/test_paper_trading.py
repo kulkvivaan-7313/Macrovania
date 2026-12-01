@@ -197,17 +197,79 @@ class PaperTradingApiTests(unittest.TestCase):
             "authorize_redirect",
             return_value=flask_app.redirect("https://github.com/login/oauth/authorize"),
         ) as authorize_redirect:
-            response = self.client.get("/auth/github?mode=login")
+            response = self.client.get(
+                "/auth/github?mode=login",
+                base_url="http://127.0.0.1:5000",
+            )
 
         self.assertEqual(response.status_code, 302)
         authorize_redirect.assert_called_once()
         self.assertTrue(authorize_redirect.call_args.args[0].endswith("/auth/github/callback"))
-        with self.client.session_transaction() as session:
+        with self.client.session_transaction(
+            base_url="http://127.0.0.1:5000"
+        ) as session:
             self.assertEqual(session["auth_mode"], "login")
+
+    def test_google_signin_canonicalizes_localhost_before_storing_state(self):
+        response = self.client.get(
+            "/auth/google?mode=login",
+            base_url="http://localhost:5000",
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.headers["Location"],
+            "http://127.0.0.1:5000/auth/google?mode=login",
+        )
+        with patch.object(
+            flask_app.oauth.google,
+            "authorize_redirect",
+            return_value=flask_app.redirect("https://accounts.google.com/"),
+        ) as authorize_redirect:
+            provider_response = self.client.get(
+                response.headers["Location"],
+                base_url="http://127.0.0.1:5000",
+            )
+
+        self.assertEqual(provider_response.status_code, 302)
+        authorize_redirect.assert_called_once_with(
+            "http://127.0.0.1:5000/auth/google/callback"
+        )
+        self.assertIn("session=", provider_response.headers["Set-Cookie"])
+        with self.client.session_transaction(
+            base_url="http://127.0.0.1:5000"
+        ) as session:
+            self.assertEqual(session["auth_mode"], "login")
+
+    def test_github_signin_uses_canonical_localhost_origin_too(self):
+        response = self.client.get(
+            "/auth/github?mode=signup",
+            base_url="http://localhost:5000",
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.headers["Location"],
+            "http://127.0.0.1:5000/auth/github?mode=signup",
+        )
+        with patch.object(
+            flask_app.oauth.github,
+            "authorize_redirect",
+            return_value=flask_app.redirect("https://github.com/login/oauth/authorize"),
+        ) as authorize_redirect:
+            provider_response = self.client.get(
+                response.headers["Location"],
+                base_url="http://127.0.0.1:5000",
+            )
+
+        self.assertEqual(provider_response.status_code, 302)
+        authorize_redirect.assert_called_once_with(
+            "http://127.0.0.1:5000/auth/github/callback"
+        )
 
     def test_github_callback_creates_provider_scoped_authenticated_session(self):
         class GitHubResponse:
-            is_success = True
+            status_code = 200
 
             @staticmethod
             def json():
