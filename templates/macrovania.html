@@ -50,8 +50,8 @@
 
             <div class="stat-card">
                 <p>Virtual Balance</p>
-                <h2>$10,000.00</h2>
-                <span class="stat-description">Starting capital</span>
+                <h2 id="virtual-balance">Loading...</h2>
+                <span class="stat-description">Available paper cash</span>
             </div>
 
             <div class="stat-card">
@@ -97,6 +97,7 @@
             <div id="stock-list" class="stock-grid">
                 <p class="loading-message">Loading stocks...</p>
             </div>
+            <p id="trade-message" class="trade-message" role="status" aria-live="polite"></p>
 
             <p class="market-disclaimer">
                 Market data is provided through Alpaca's IEX feed.
@@ -109,9 +110,9 @@
         <section class="content-card" id="portfolio">
             <p class="eyebrow">YOUR INVESTMENTS</p>
             <h2>My Portfolio</h2>
-            <p>Your virtual holdings and portfolio performance will appear here.</p>
-
-            <div class="empty-state">
+            <p id="portfolio-summary">Loading your paper-trading account...</p>
+            <div id="portfolio-holdings" class="portfolio-holdings"></div>
+            <div id="portfolio-empty" class="empty-state" hidden>
                 <h3>Your portfolio is waiting.</h3>
                 <p>Start exploring the markets and build your virtual portfolio.</p>
             </div>

@@ -1,0 +1,138 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import app as flask_app
+
+
+class PaperTradingApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        flask_app.app.config.update(
+            TESTING=True,
+            DATABASE=os.path.join(self.temp_dir.name, "accounts.sqlite3"),
+            PAPER_STARTING_BALANCE="100.00",
+        )
+        self.client = flask_app.app.test_client()
+        with self.client.session_transaction() as session:
+            session["google_user"] = {"sub": "google-user-1", "email": "user@example.com"}
+        self.market_data = patch("app.get_stock_data", return_value=(10.00, {}))
+        self.market_data.start()
+        self.addCleanup(self.market_data.stop)
+        self.addCleanup(self.temp_dir.cleanup)
+
+    def submit_trade(self, ticker, side, quantity, request_id="request-1", **extra):
+        body = {"ticker": ticker, "side": side, "quantity": quantity}
+        body.update(extra)
+        return self.client.post(
+            "/api/trades",
+            json=body,
+            headers={"Idempotency-Key": request_id},
+        )
+
+    def test_buy_uses_server_price_and_updates_cash_and_cost_basis(self):
+        response = self.submit_trade("NVDA", "buy", 3, price=0.01, balance=999999)
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["price"], 10.0)
+        self.assertEqual(result["total"], 30.0)
+        self.assertEqual(result["account"]["balance"], 70.0)
+        self.assertEqual(
+            result["account"]["holdings"]["NVDA"],
+            {"shares": 3, "total_cost": 30.0},
+        )
+
+    def test_sell_credits_cash_and_realizes_profit_using_proportional_basis(self):
+        self.submit_trade("NVDA", "buy", 3)
+        self.market_data.stop()
+        with patch("app.get_stock_data", return_value=(12.00, {})):
+            response = self.submit_trade("NVDA", "sell", 1, request_id="request-2")
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["total"], 12.0)
+        self.assertEqual(result["realized_profit_loss"], 2.0)
+        self.assertEqual(result["account"]["balance"], 82.0)
+        self.assertEqual(
+            result["account"]["holdings"]["NVDA"],
+            {"shares": 2, "total_cost": 20.0},
+        )
+
+    def test_sell_reports_a_realized_loss(self):
+        self.submit_trade("NVDA", "buy", 1)
+        with patch("app.get_stock_data", return_value=(8.00, {})):
+            response = self.submit_trade("NVDA", "sell", 1, request_id="request-2")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["realized_profit_loss"], -2.0)
+
+    def test_insufficient_funds_do_not_change_account(self):
+        response = self.submit_trade("NVDA", "buy", 11)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["code"], "insufficient_funds")
+        account = self.client.get("/api/account").get_json()["account"]
+        self.assertEqual(account["balance"], 100.0)
+        self.assertEqual(account["holdings"], {})
+
+    def test_invalid_quantities_are_rejected(self):
+        for quantity in (0, -1, 1.5, True, "2"):
+            with self.subTest(quantity=quantity):
+                response = self.submit_trade("NVDA", "buy", quantity)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.get_json()["code"], "invalid_quantity")
+
+    def test_cannot_sell_more_shares_than_owned(self):
+        response = self.submit_trade("NVDA", "sell", 1)
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["code"], "insufficient_holdings")
+        account = self.client.get("/api/account").get_json()["account"]
+        self.assertEqual(account["balance"], 100.0)
+        self.assertEqual(account["holdings"], {})
+
+    def test_submission_key_prevents_duplicate_trades_and_account_isolation(self):
+        first = self.submit_trade("NVDA", "buy", 2, request_id="same-key")
+        duplicate = self.submit_trade("NVDA", "buy", 2, request_id="same-key")
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertEqual(
+            duplicate.get_json()["account"]["holdings"]["NVDA"]["shares"],
+            2,
+        )
+        with self.client.session_transaction() as session:
+            session["google_user"] = {"sub": "google-user-2", "email": "other@example.com"}
+        other_account = self.client.get("/api/account").get_json()["account"]
+        self.assertEqual(other_account["balance"], 100.0)
+        self.assertEqual(other_account["holdings"], {})
+
+    def test_submission_key_cannot_be_reused_for_another_trade(self):
+        self.submit_trade("NVDA", "buy", 2, request_id="same-key")
+
+        response = self.submit_trade("NVDA", "buy", 3, request_id="same-key")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json()["code"], "duplicate_submission")
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+    def test_trade_endpoints_require_google_authentication(self):
+        with self.client.session_transaction() as session:
+            session.clear()
+
+        account_response = self.client.get("/api/account")
+        trade_response = self.submit_trade("NVDA", "buy", 1)
+
+        self.assertEqual(account_response.status_code, 401)
+        self.assertEqual(trade_response.status_code, 401)
+        self.assertEqual(account_response.mimetype, "application/json")
+        self.assertEqual(trade_response.mimetype, "application/json")
+        self.assertEqual(account_response.headers["Cache-Control"], "no-store")
+        self.assertEqual(trade_response.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get("/macrovania").status_code, 302)
+
+
+if __name__ == "__main__":
+    unittest.main()

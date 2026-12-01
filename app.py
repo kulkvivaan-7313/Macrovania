@@ -1,10 +1,12 @@
 
 import os
+import re
 from flask import Flask, render_template, redirect, url_for, session, request, jsonify
 from dotenv import load_dotenv
 from authlib.integrations.flask_client import OAuth
 from stocks import STOCKS 
 from main import get_stock_data, API_KEY
+from paper_trading import TradeError, execute_trade, get_account, get_previous_trade
 import time
 
 stock_cache = {
@@ -25,6 +27,11 @@ if not app.secret_key:
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["DATABASE"] = os.getenv(
+    "MACROVANIA_DATABASE",
+    os.path.join(app.instance_path, "macrovania.sqlite3"),
+)
+app.config["PAPER_STARTING_BALANCE"] = os.getenv("PAPER_STARTING_BALANCE", "10000.00")
 
 
 oauth = OAuth(app)
@@ -99,6 +106,8 @@ def home():
 
 @app.route("/macrovania")
 def macrovania():
+    if not _authenticated_user_id():
+        return redirect(url_for("login"))
     return render_template("macrovania.html")
 
 @app.route("/api/stocks")
@@ -117,7 +126,6 @@ def stock_prices():
 
     for ticker in STOCKS:
         stock_data = get_stock_data(ticker, API_KEY)
-        time.sleep(1.2)
 
         if stock_data is None:
             continue
@@ -145,6 +153,105 @@ def stock_prices():
     stock_cache["last_updated"] = time.time()
 
     return jsonify(prices)
+
+
+def _authenticated_user_id():
+    user = session.get("google_user")
+    if isinstance(user, dict) and isinstance(user.get("sub"), str):
+        return user["sub"] or None
+    return None
+
+
+@app.route("/api/account")
+def account():
+    user_id = _authenticated_user_id()
+    if not user_id:
+        return jsonify(error="Please log in to view your account.", code="authentication_required"), 401
+
+    try:
+        user_account = get_account(
+            app.config["DATABASE"],
+            user_id,
+            app.config["PAPER_STARTING_BALANCE"],
+        )
+    except TradeError as error:
+        return jsonify(error=str(error), code=error.error_code), error.status_code
+    return jsonify(account=user_account)
+
+
+@app.route("/api/trades", methods=["POST"])
+def trade():
+    user_id = _authenticated_user_id()
+    if not user_id:
+        return jsonify(error="Please log in to trade.", code="authentication_required"), 401
+
+    if not request.is_json:
+        return jsonify(error="A JSON request body is required.", code="invalid_request"), 415
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify(error="A JSON object is required.", code="invalid_request"), 400
+
+    ticker = payload.get("ticker")
+    if not isinstance(ticker, str):
+        return jsonify(error="A valid stock ticker is required.", code="invalid_ticker"), 400
+    ticker = ticker.strip().upper()
+    if ticker not in STOCKS:
+        return jsonify(error="That stock is not available for paper trading.", code="invalid_ticker"), 400
+
+    side = payload.get("side")
+    if side not in ("buy", "sell"):
+        return jsonify(error="Side must be 'buy' or 'sell'.", code="invalid_side"), 400
+
+    quantity = payload.get("quantity")
+    if type(quantity) is not int or quantity <= 0:
+        return jsonify(error="Quantity must be a positive whole number of shares.", code="invalid_quantity"), 400
+
+    request_id = request.headers.get("Idempotency-Key", "")
+    if not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+        return jsonify(error="A valid Idempotency-Key header is required.", code="invalid_request_id"), 400
+
+    try:
+        previous = get_previous_trade(
+            app.config["DATABASE"],
+            user_id,
+            request_id,
+            ticker,
+            side,
+            quantity,
+        )
+    except TradeError as error:
+        return jsonify(error=str(error), code=error.error_code), error.status_code
+    if previous is not None:
+        return jsonify(previous)
+
+    stock_data = get_stock_data(ticker, API_KEY)
+    if stock_data is None:
+        return jsonify(error="Latest market price is unavailable; please try again.", code="price_unavailable"), 503
+
+    current_price, _ = stock_data
+    try:
+        result = execute_trade(
+            app.config["DATABASE"],
+            user_id,
+            app.config["PAPER_STARTING_BALANCE"],
+            request_id,
+            ticker,
+            side,
+            quantity,
+            current_price,
+        )
+    except TradeError as error:
+        return jsonify(error=str(error), code=error.error_code), error.status_code
+
+    return jsonify(result)
+
+
+@app.after_request
+def prevent_private_api_caching(response):
+    if request.endpoint in {"account", "trade"}:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 if __name__ == "__main__":
     app.run(debug=True)

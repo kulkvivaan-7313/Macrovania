@@ -27,5 +27,29 @@ STOCKS = {
         "category": "Environmental & Facilities Services",
         "exchange": "NASDAQ",
 
+    },
+    "AMZN": {
+        "name": "Amazon.com, Inc.",
+        "category": "Internet Retail",
+        "exchange": "NASDAQ",
+
+    },
+    "MSFT": {
+        "name": "Microsoft Corporation",
+        "category": "Software—Infrastructure",
+        "exchange": "NASDAQ",
+
+    },
+    "GOOGL": {
+        "name": "Alphabet Inc.",
+        "category": "Internet Content & Information",
+        "exchange": "NASDAQ",
+
+    },
+    "AAPL": {
+        "name": "Apple Inc.",
+        "category": "Consumer Electronics",
+        "exchange": "NASDAQ",
+
     }
 }

@@ -280,7 +280,66 @@ p {
     font-size: 0.78rem;
 }
 
+.trade-form {
+    margin-top: 18px;
+    padding-top: 15px;
+    border-top: 1px solid #293b56;
+}
+
+.trade-form label {
+    display: block;
+    color: #94a3b8;
+    font-size: 0.8rem;
+}
+
+.trade-form input {
+    display: block;
+    width: 100%;
+    margin-top: 5px;
+}
+
+.trade-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.trade-buttons button {
+    flex: 1;
+    padding: 10px;
+}
+
+.trade-buttons .sell-button {
+    background: #475569;
+}
+
+.trade-buttons button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.trade-message {
+    margin-top: 15px;
+    color: #38bdf8;
+}
+
 /* Portfolio */
+
+.portfolio-holdings {
+    margin-top: 16px;
+}
+
+.portfolio-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    padding: 14px 0;
+    border-bottom: 1px solid #263750;
+}
+
+.portfolio-row strong {
+    color: #38bdf8;
+}
 
 .empty-state {
     margin-top: 20px;
