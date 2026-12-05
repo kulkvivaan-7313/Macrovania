@@ -1,6 +1,15 @@
 import os
 import re
-from flask import Flask, render_template, redirect, url_for, session, request, jsonify
+from flask import (
+    Flask,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_from_directory,
+    session,
+    url_for,
+)
 from dotenv import load_dotenv
 from authlib.integrations.flask_client import OAuth
 from stocks import STOCKS 
@@ -214,6 +223,12 @@ def login():
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+@app.route("/google6a736f994fb30e1b.html")
+def google_site_verification():
+    return send_from_directory(app.root_path, "google6a736f994fb30e1b.html")
+
 
 @app.route("/macrovania")
 def macrovania():
