@@ -1,7 +1,9 @@
 import os
 import re
+import xml.etree.ElementTree as ET
 from flask import (
     Flask,
+    Response,
     jsonify,
     redirect,
     render_template,
@@ -223,6 +225,19 @@ def login():
 @app.route("/")
 def home():
     return render_template("index.html")
+
+
+@app.route("/sitemap.xml")
+def sitemap():
+    namespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
+    ET.register_namespace("", namespace)
+    urlset = ET.Element(f"{{{namespace}}}urlset")
+    url = ET.SubElement(urlset, f"{{{namespace}}}url")
+    ET.SubElement(url, f"{{{namespace}}}loc").text = "https://macrovania.onrender.com/"
+    return Response(
+        ET.tostring(urlset, encoding="utf-8", xml_declaration=True),
+        mimetype="application/xml",
+    )
 
 
 @app.route("/google6a736f994fb30e1b.html")
