@@ -7,6 +7,10 @@ GitHub OAuth requires `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env`.
 Set the GitHub OAuth app's authorization callback URL to
 `<your-app-origin>/auth/github/callback` (for example,
 `http://127.0.0.1:5000/auth/github/callback` for local development).
+Each provider identity is mapped to a persistent Macrovania account, so logging
+back in with that same Google or GitHub identity keeps its balance and holdings.
+Google and GitHub identities are not automatically linked to each other based
+on email address; use the same provider you originally registered with.
 
 ## Paper trading
 
@@ -29,9 +33,10 @@ the original file untouched. Set `MACROVANIA_POSTGRES_URL` to the empty
 PostgreSQL database's connection URL. Run
 `python -m scripts.migrate_sqlite_to_postgres --source <backup-file> --dry-run`
 to check the source and target; remove `--dry-run` to import. The importer
-refuses to proceed if any of the three application tables in the target already
-contain rows, preserves account, transaction, and snapshot records, verifies
-row counts and content digests, and never modifies the SQLite source. Do not
+refuses to proceed if any application table in the target already contains
+rows, preserves account, identity, transaction, and snapshot records, verifies
+row counts and content digests, and never modifies the SQLite source. Older
+SQLite databases without an identity table are supported. Do not
 use a working SQLite file as the source: create a consistent SQLite backup
 first, and pause trading while taking the backup and switching databases. Do
 not switch Render to the new database until the import has been verified.

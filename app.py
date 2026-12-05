@@ -11,6 +11,7 @@ from paper_trading import (
     get_account,
     get_previous_trade,
     record_portfolio_snapshot,
+    resolve_provider_identity,
 )
 import time
 
@@ -75,6 +76,38 @@ def _redirect_localhost_oauth_request():
     return None
 
 
+def _finish_provider_authentication(
+    provider,
+    provider_user_id,
+    mode,
+    legacy_user_id,
+    email,
+    name,
+):
+    try:
+        user_id = resolve_provider_identity(
+            app.config["DATABASE"],
+            provider,
+            provider_user_id,
+            mode,
+            legacy_user_id,
+            app.config["PAPER_STARTING_BALANCE"],
+        )
+    except TradeError as error:
+        if error.status_code >= 500:
+            app.logger.exception("Provider identity resolution failed")
+        return str(error), error.status_code
+
+    session.clear()
+    session["authenticated_user"] = {
+        "id": user_id,
+        "provider": provider,
+        "email": email,
+        "name": name,
+    }
+    return redirect(url_for("macrovania"))
+
+
 #This will route the user to the Google authentication page when they access the /auth/google URL. It checks for a valid authentication mode (signup or login) and stores it in the session before redirecting the user to Google's authentication page.
 @app.route("/auth/google")
 def google_login():
@@ -114,19 +147,14 @@ def google_callback():
     if mode not in ["signup", "login"]:
         return "Invalid authentication session", 400
 
-    session["google_user"] = {
-        "sub": userinfo["sub"],
-        "email": userinfo["email"],
-        "name": userinfo.get("name")
-    }
-    session["authenticated_user"] = {
-        "id": userinfo["sub"],
-        "provider": "google",
-        "email": userinfo["email"],
-        "name": userinfo.get("name"),
-    }
-
-    return redirect(url_for("macrovania"))
+    return _finish_provider_authentication(
+        provider="google",
+        provider_user_id=userinfo["sub"],
+        mode=mode,
+        legacy_user_id=userinfo["sub"],
+        email=userinfo["email"],
+        name=userinfo.get("name"),
+    )
 
 
 @app.route("/auth/github")
@@ -160,13 +188,15 @@ def github_callback():
     if mode not in ["signup", "login"]:
         return "Invalid authentication session", 400
 
-    session["authenticated_user"] = {
-        "id": f"github:{github_user_id}",
-        "provider": "github",
-        "email": userinfo.get("email"),
-        "name": userinfo.get("name") or userinfo.get("login"),
-    }
-    return redirect(url_for("macrovania"))
+    github_id = str(github_user_id)
+    return _finish_provider_authentication(
+        provider="github",
+        provider_user_id=github_id,
+        mode=mode,
+        legacy_user_id=f"github:{github_id}",
+        email=userinfo.get("email"),
+        name=userinfo.get("name") or userinfo.get("login"),
+    )
 
 
 #This will route the user to the signup page when they access the /signup URL. It renders the signup.html template.

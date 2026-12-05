@@ -4,6 +4,12 @@ import unittest
 from unittest.mock import patch
 
 import app as flask_app
+from paper_trading import (
+    TradeError,
+    execute_trade,
+    get_account,
+    resolve_provider_identity,
+)
 
 
 class PaperTradingApiTests(unittest.TestCase):
@@ -283,13 +289,92 @@ class PaperTradingApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         with self.client.session_transaction() as session:
-            self.assertEqual(session["authenticated_user"]["id"], "github:12345")
+            self.assertTrue(session["authenticated_user"]["id"])
             self.assertEqual(session["authenticated_user"]["provider"], "github")
             self.assertEqual(session["authenticated_user"]["name"], "macrovania-user")
             self.assertNotIn("auth_mode", session)
         account_response = self.client.get("/api/account")
         self.assertEqual(account_response.status_code, 200)
         self.assertEqual(account_response.get_json()["account"]["balance"], 100.0)
+
+    def test_provider_login_reuses_the_account_created_at_signup(self):
+        user_id = resolve_provider_identity(
+            flask_app.app.config["DATABASE"],
+            "github",
+            "12345",
+            "signup",
+            "github:12345",
+            "100.00",
+        )
+        execute_trade(
+            flask_app.app.config["DATABASE"],
+            user_id,
+            "100.00",
+            "signup-trade",
+            "NVDA",
+            "buy",
+            1,
+            10,
+        )
+
+        logged_in_user_id = resolve_provider_identity(
+            flask_app.app.config["DATABASE"],
+            "github",
+            "12345",
+            "login",
+            "github:12345",
+            "100.00",
+        )
+
+        self.assertEqual(logged_in_user_id, user_id)
+        account = get_account(
+            flask_app.app.config["DATABASE"],
+            logged_in_user_id,
+            "100.00",
+        )
+        self.assertEqual(account["balance"], 90.0)
+        self.assertEqual(account["holdings"]["NVDA"]["shares"], 1)
+
+    def test_provider_login_migrates_an_existing_legacy_account(self):
+        database = flask_app.app.config["DATABASE"]
+        execute_trade(
+            database,
+            "github:54321",
+            "100.00",
+            "legacy-trade",
+            "NVDA",
+            "buy",
+            1,
+            10,
+        )
+
+        user_id = resolve_provider_identity(
+            database,
+            "github",
+            "54321",
+            "login",
+            "github:54321",
+            "100.00",
+        )
+
+        self.assertEqual(user_id, "github:54321")
+        account = get_account(database, user_id, "100.00")
+        self.assertEqual(account["balance"], 90.0)
+        self.assertEqual(account["holdings"]["NVDA"]["shares"], 1)
+
+    def test_provider_login_does_not_silently_create_a_fresh_account(self):
+        with self.assertRaises(TradeError) as error:
+            resolve_provider_identity(
+                flask_app.app.config["DATABASE"],
+                "google",
+                "unknown-google-user",
+                "login",
+                "unknown-google-user",
+                "100.00",
+            )
+
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(error.exception.error_code, "identity_not_registered")
 
 
 if __name__ == "__main__":

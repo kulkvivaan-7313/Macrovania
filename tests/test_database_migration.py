@@ -10,6 +10,7 @@ from paper_trading import (
     execute_trade,
     get_account,
     record_portfolio_snapshot,
+    resolve_provider_identity,
 )
 from scripts.migrate_sqlite_to_postgres import _migrate
 
@@ -31,6 +32,14 @@ class SQLiteMigrationTests(unittest.TestCase):
             10,
         )
         record_portfolio_snapshot(self.source_path, "google-user", {"NVDA": 12})
+        resolve_provider_identity(
+            self.source_path,
+            "google",
+            "google-subject",
+            "login",
+            "google-user",
+            "100.00",
+        )
         self.addCleanup(self.temp_dir.cleanup)
 
     def _rows(self, path, table, ordering):
@@ -42,6 +51,7 @@ class SQLiteMigrationTests(unittest.TestCase):
     def test_import_preserves_accounts_transactions_and_snapshots(self):
         source_data = (
             self._rows(self.source_path, "accounts", "user_id"),
+            self._rows(self.source_path, "auth_identities", "provider, provider_user_id"),
             self._rows(self.source_path, "transactions", "user_id, request_id"),
             self._rows(self.source_path, "portfolio_snapshots", "id"),
         )
@@ -51,6 +61,7 @@ class SQLiteMigrationTests(unittest.TestCase):
 
         target_data = (
             self._rows(self.target_path, "accounts", "user_id"),
+            self._rows(self.target_path, "auth_identities", "provider, provider_user_id"),
             self._rows(self.target_path, "transactions", "user_id, request_id"),
             self._rows(self.target_path, "portfolio_snapshots", "id"),
         )
@@ -86,6 +97,20 @@ class SQLiteMigrationTests(unittest.TestCase):
             get_account(self.target_path, "existing-user", "50.00")["balance"],
             50.0,
         )
+
+    def test_import_supports_legacy_sources_without_identity_table(self):
+        with closing(sqlite3.connect(self.source_path)) as connection:
+            connection.execute("DROP TABLE auth_identities")
+            connection.commit()
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            _migrate(self.source_path, self.target_path)
+
+        with closing(sqlite3.connect(self.target_path)) as connection:
+            identity_count = connection.execute(
+                "SELECT COUNT(*) FROM auth_identities"
+            ).fetchone()[0]
+        self.assertEqual(identity_count, 0)
 
 
 if __name__ == "__main__":

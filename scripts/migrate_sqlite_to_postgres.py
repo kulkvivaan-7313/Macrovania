@@ -12,6 +12,7 @@ from paper_trading import (
     _engine,
     _ensure_schema,
     accounts_table,
+    auth_identities_table,
     portfolio_snapshots_table,
     transactions_table,
 )
@@ -20,6 +21,7 @@ from paper_trading import (
 BATCH_SIZE = 500
 TABLES = (
     (accounts_table, ("user_id",)),
+    (auth_identities_table, ("provider", "provider_user_id")),
     (transactions_table, ("user_id", "request_id")),
     (portfolio_snapshots_table, ("id",)),
 )
@@ -50,10 +52,18 @@ def _migrate(source_path, target_url, dry_run=False):
         if violations:
             raise RuntimeError("The SQLite source contains foreign-key violations.")
 
+        source_tables = {
+            row[0]
+            for row in source.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
         source_counts = {
-            table.name: source.execute(
-                f'SELECT COUNT(*) FROM "{table.name}"'
-            ).fetchone()[0]
+            table.name: (
+                source.execute(f'SELECT COUNT(*) FROM "{table.name}"').fetchone()[0]
+                if table.name in source_tables
+                else 0
+            )
             for table, _keys in TABLES
         }
 
@@ -91,6 +101,9 @@ def _migrate(source_path, target_url, dry_run=False):
 
             source_digests = {}
             for table, key_names in TABLES:
+                source_digests[table.name] = hashlib.sha256().hexdigest()
+                if source_counts[table.name] == 0:
+                    continue
                 columns = list(table.columns)
                 column_sql = ", ".join(f'"{column.name}"' for column in columns)
                 order_sql = ", ".join(f'"{key}"' for key in key_names)

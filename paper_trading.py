@@ -2,6 +2,7 @@ import json
 import os
 import sqlite3
 import threading
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -38,6 +39,13 @@ accounts_table = Table(
     Column("balance_cents", BigInteger, nullable=False),
     Column("starting_balance_cents", BigInteger, nullable=False),
     Column("holdings", Text, nullable=False),
+)
+auth_identities_table = Table(
+    "auth_identities",
+    metadata,
+    Column("provider", Text, primary_key=True),
+    Column("provider_user_id", Text, primary_key=True),
+    Column("user_id", Text, ForeignKey("accounts.user_id"), nullable=False),
 )
 transactions_table = Table(
     "transactions",
@@ -204,6 +212,101 @@ def get_account(database_path, user_id, starting_balance):
                 {"user_id": user_id},
             ).mappings().one()
             return _account_from_row(row)
+
+
+def resolve_provider_identity(
+    database_path,
+    provider,
+    provider_user_id,
+    mode,
+    legacy_user_id,
+    starting_balance,
+):
+    if provider not in ("google", "github") or not provider_user_id:
+        raise TradeError("The provider account is invalid.", 400, "invalid_identity")
+    if not isinstance(legacy_user_id, str) or not legacy_user_id:
+        raise TradeError("The provider account is invalid.", 400, "invalid_identity")
+    if mode not in ("signup", "login"):
+        raise TradeError("Invalid authentication mode.", 400, "invalid_authentication_mode")
+
+    starting_balance_cents = _money_to_cents(starting_balance)
+    with _connect(database_path) as connection:
+        with _transaction(connection):
+            identity = connection.execute(
+                text("""
+                SELECT user_id
+                FROM auth_identities
+                WHERE provider = :provider AND provider_user_id = :provider_user_id
+                """),
+                {"provider": provider, "provider_user_id": str(provider_user_id)},
+            ).mappings().first()
+
+            if identity is not None:
+                if mode == "signup":
+                    raise TradeError(
+                        "This identity is already registered. Please log in.",
+                        409,
+                        "identity_already_registered",
+                    )
+                user_id = identity["user_id"]
+            else:
+                legacy_account = connection.execute(
+                    text("SELECT 1 FROM accounts WHERE user_id = :user_id"),
+                    {"user_id": legacy_user_id},
+                ).first()
+                if mode == "login":
+                    if legacy_account is None:
+                        raise TradeError(
+                            "No Macrovania account is registered with this identity. Please sign up first.",
+                            404,
+                            "identity_not_registered",
+                        )
+                    user_id = legacy_user_id
+                else:
+                    if legacy_account is not None:
+                        raise TradeError(
+                            "An account already exists with this identity. Please log in instead.",
+                            409,
+                            "identity_already_registered",
+                        )
+                    user_id = str(uuid.uuid4())
+
+            _insert_account_if_missing(connection, user_id, starting_balance_cents)
+            insert = (
+                sqlite_insert(auth_identities_table)
+                if connection.dialect.name == "sqlite"
+                else postgresql_insert(auth_identities_table)
+            )
+            connection.execute(
+                insert.values(
+                    provider=provider,
+                    provider_user_id=str(provider_user_id),
+                    user_id=user_id,
+                ).on_conflict_do_nothing(
+                    index_elements=[
+                        auth_identities_table.c.provider,
+                        auth_identities_table.c.provider_user_id,
+                    ]
+                )
+            )
+            resolved_identity = connection.execute(
+                text("""
+                SELECT user_id
+                FROM auth_identities
+                WHERE provider = :provider AND provider_user_id = :provider_user_id
+                """),
+                {"provider": provider, "provider_user_id": str(provider_user_id)},
+            ).mappings().one()
+            resolved_user_id = resolved_identity["user_id"]
+            if mode == "signup" and resolved_user_id != user_id:
+                raise TradeError(
+                    "This identity is already registered. Please log in.",
+                    409,
+                    "identity_already_registered",
+                )
+            user_id = resolved_user_id
+            _insert_account_if_missing(connection, user_id, starting_balance_cents)
+            return user_id
 
 
 def get_previous_trade(database_path, user_id, request_id, ticker, side, quantity):
