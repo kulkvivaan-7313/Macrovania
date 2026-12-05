@@ -1,6 +1,4 @@
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
 * {
     margin: 0;
     padding: 0;
@@ -8,11 +6,12 @@
 }
 
 body {
-    font-family: 'Inter', sans-serif;
-    background: #080e1b;
+    font-family: 'Nunito', sans-serif;
+    background: #000000;
     color: #f1f5f9;
     line-height: 1.6;
     min-height: 100vh;
+    text-align: center;
 }
 
 /* Navigation */
@@ -22,8 +21,8 @@ body {
     align-items: center;
     justify-content: space-between;
     padding: 16px 7%;
-    background: #0d1729;
-    border-bottom: 1px solid #1e293b;
+    background: #050505;
+    border-bottom: 1px solid #242424;
     position: sticky;
     top: 0;
     z-index: 10;
@@ -118,9 +117,9 @@ p {
 /* Dashboard */
 
 .dashboard {
-    max-width: 1350px;
+    max-width: 1200px;
     margin: 0 auto;
-    padding: 45px 35px;
+    padding: 45px 32px;
 }
 
 .welcome {
@@ -141,8 +140,8 @@ p {
 }
 
 .stat-card {
-    background: linear-gradient(145deg, #14213a, #101a2d);
-    border: 1px solid #263750;
+    background: #0b0b0b;
+    border: 1px solid #252525;
     border-radius: 15px;
     padding: 25px;
     transition: 0.2s ease;
@@ -170,8 +169,8 @@ p {
 /* Content sections */
 
 .content-card {
-    background: #101a2d;
-    border: 1px solid #263750;
+    background: #090909;
+    border: 1px solid #252525;
     border-radius: 15px;
     padding: 28px;
     margin-bottom: 25px;
@@ -187,6 +186,10 @@ p {
 
 .section-heading h2 {
     margin: 5px 0;
+}
+
+.section-heading > div {
+    flex: 1;
 }
 
 .market-label {
@@ -212,7 +215,7 @@ p {
     width: 100%;
     max-width: 260px;
     margin-left: 10px;
-    background: #172033;
+    background: #101010;
     color: white;
     border: 1px solid #334155;
     border-radius: 9px;
@@ -229,8 +232,8 @@ p {
 }
 
 .stock-card {
-    background: #14213a;
-    border: 1px solid #293b56;
+    background: #0d0d0d;
+    border: 1px solid #292929;
     border-radius: 13px;
     padding: 22px;
     transition: 0.2s ease;
@@ -426,8 +429,8 @@ p {
     width: 100%;
     margin-top: 20px;
     overflow: hidden;
-    background: #0d1729;
-    border: 1px solid #263750;
+    background: #050505;
+    border: 1px solid #262626;
     border-radius: 12px;
 }
 
@@ -475,8 +478,8 @@ p {
 
 .page-link-card {
     padding: 14px 18px;
-    background: #14213a;
-    border: 1px solid #293b56;
+    background: #0d0d0d;
+    border: 1px solid #292929;
     border-radius: 0px;
     font-weight: 600;
 }
@@ -488,7 +491,7 @@ p {
 /* Inputs */
 
 input {
-    background: #172033;
+    background: #101010;
     color: white;
     border: 1px solid #334155;
     border-radius: 9px;
@@ -521,7 +524,7 @@ button {
     color: white;
     border: none;
     padding: 13px 25px;
-    border-radius: 9px;
+    border-radius: 0;
     font-family: inherit;
     font-size: 0.95rem;
     font-weight: 600;
@@ -530,8 +533,98 @@ button {
 }
 
 button:hover {
-    background: #3b82f6;
+    background: #ffffff;
+    color: #000000;
     transform: translateY(-2px);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 3px;
+}
+
+.button-link {
+    display: inline-block;
+    background: #2563eb;
+    color: #ffffff;
+    padding: 13px 25px;
+    font-weight: 700;
+    transition: 0.2s ease;
+}
+
+.button-link:hover {
+    background: #ffffff;
+    color: #000000;
+    transform: translateY(-2px);
+}
+
+/* Standalone pages */
+
+.standalone-page {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    padding: 32px 20px;
+}
+
+.standalone-card {
+    width: min(100%, 720px);
+    padding: clamp(28px, 6vw, 56px);
+    background: #090909;
+    border: 1px solid #252525;
+}
+
+.standalone-card .logo {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 20px;
+}
+
+.standalone-card .landing-logo {
+    display: block;
+    width: 100%;
+    height: clamp(220px, 38vw, 320px);
+    margin: 0 auto 28px;
+    object-fit: cover;
+    object-position: center 45%;
+}
+
+.standalone-card h1 {
+    margin-bottom: 12px;
+}
+
+.standalone-card h2 {
+    margin: 28px 0 8px;
+}
+
+.standalone-card p {
+    margin-bottom: 16px;
+}
+
+.standalone-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 24px 0;
+}
+
+.auth-card {
+    width: min(100%, 480px);
+}
+
+.auth-card .standalone-actions {
+    flex-direction: column;
+}
+
+.auth-card .button-link {
+    text-align: center;
+}
+
+.auth-card > p:last-child {
+    margin: 8px 0 0;
 }
 
 /* Footer */
@@ -541,7 +634,7 @@ button:hover {
     justify-content: space-between;
     gap: 15px;
     padding: 25px 0;
-    border-top: 1px solid #1e293b;
+    border-top: 1px solid #242424;
     margin-top: 35px;
 }
 
@@ -563,7 +656,7 @@ button:hover {
 }
 
 ::-webkit-scrollbar-track {
-    background: #080e1b;
+    background: #000000;
 }
 
 ::-webkit-scrollbar-thumb {

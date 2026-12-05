@@ -6,23 +6,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Macrovania | #1 Website for Paper Trading</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <img src="{{ url_for('static', filename='images/mvia-logo.png') }}"
-     alt="Macrovania Logo"
-     class="logo">
 </head>
 
-<body>
-    <h1>Log in</h1>
-    <p>For the maximum of your convinience, use your GOOGLE account to log in!</p>
-
-    <a href="/auth/google?mode=login">
-        <button>Log in with Google</button>
-
-    </a>
-    <a href="/auth/github?mode=login">
-        <button>Log in with GitHub</button>
-    </a>
-    <p>Don't have an account? Claim yours now! <a href="/signup">Sign up</a></p>
+<body class="standalone-page">
+    <main class="standalone-card auth-card">
+        <img src="{{ url_for('static', filename='images/mvia-logo.png') }}"
+            alt="Macrovania Logo" class="logo">
+        <p class="eyebrow">WELCOME BACK</p>
+        <h1>Log in</h1>
+        <p>Choose a provider to continue to your paper-trading account.</p>
+        <div class="standalone-actions">
+            <a class="button-link" href="/auth/google?mode=login">Log in with Google</a>
+            <a class="button-link" href="/auth/github?mode=login">Log in with GitHub</a>
+        </div>
+        <p>Don't have an account? <a href="{{ url_for('signup') }}">Sign up</a></p>
+    </main>
 </body>
 </html>
