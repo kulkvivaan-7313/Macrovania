@@ -19,10 +19,16 @@
         <h1>Sign up</h1>
         <p>Create an account to start exploring the markets with virtual capital.</p>
         <div class="standalone-actions">
-            <a class="button-link" href="/auth/google?mode=signup">Sign up with Google</a>
-            <a class="button-link" href="/auth/github?mode=signup">Sign up with GitHub</a>
+            <a class="button-link" href="/auth/google?mode=signup">
+                <img src="{{ url_for('static', filename='images/google-logo.png') }}" alt="" class="provider-logo">
+                Sign up with Google
+            </a>
+            <a class="button-link" href="/auth/github?mode=signup">
+                <img src="{{ url_for('static', filename='images/github-logo.png') }}" alt="" class="provider-logo">
+                Sign up with GitHub
+            </a>
         </div>
-        <p>Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
+        <p>Already have an account? <a href="{{ url_for('login') }}"><u>Log in</u></a></p>
     </main>
 </body>
 </html>

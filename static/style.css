@@ -40,8 +40,14 @@ body {
 }
 
 .logo {
-    width: 45px;
-    height: 45px;
+    width: 500px;
+    height: 250px;
+    object-fit: contain;
+}
+
+.macrovaniahtmllogo {
+    width: 100px;
+    height: 50px;
     object-fit: contain;
 }
 
@@ -61,7 +67,8 @@ nav a[aria-current="page"] {
 
 .signout-button {
     padding: 9px 15px;
-    background: #334155;
+    background: #ef4444;
+    color: #000000;
     font-size: 0.85rem;
 }
 
@@ -578,8 +585,8 @@ select:focus-visible {
 }
 
 .standalone-card .logo {
-    width: 64px;
-    height: 64px;
+    width: 96px;
+    height: 96px;
     margin-bottom: 20px;
 }
 
@@ -620,7 +627,17 @@ select:focus-visible {
 }
 
 .auth-card .button-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
     text-align: center;
+}
+
+.provider-logo {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
 }
 
 .auth-card > p:last-child {
