@@ -105,7 +105,18 @@ def _migrate(source_path, target_url, dry_run=False):
                 if source_counts[table.name] == 0:
                     continue
                 columns = list(table.columns)
-                column_sql = ", ".join(f'"{column.name}"' for column in columns)
+                source_columns = {
+                    row["name"]
+                    for row in source.execute(
+                        f'PRAGMA table_info("{table.name}")'
+                    )
+                }
+                column_sql = ", ".join(
+                    f'"{column.name}"'
+                    if column.name in source_columns
+                    else f'NULL AS "{column.name}"'
+                    for column in columns
+                )
                 order_sql = ", ".join(f'"{key}"' for key in key_names)
                 cursor = source.execute(
                     f'SELECT {column_sql} FROM "{table.name}" ORDER BY {order_sql}'

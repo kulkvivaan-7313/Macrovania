@@ -20,6 +20,7 @@ from paper_trading import (
     get_account,
     portfolio_snapshots_table,
     record_portfolio_snapshot,
+    transactions_table,
 )
 
 
@@ -92,6 +93,11 @@ class PostgreSQLDialectTests(unittest.TestCase):
                 dialect=postgresql.dialect()
             )
         )
+        transaction_ddl = str(
+            CreateTable(transactions_table, if_not_exists=True).compile(
+                dialect=postgresql.dialect()
+            )
+        )
         account_insert = postgresql_insert(accounts_table).values(
             user_id="test-user",
             balance_cents=10000,
@@ -102,6 +108,7 @@ class PostgreSQLDialectTests(unittest.TestCase):
 
         self.assertIn("BIGSERIAL", snapshot_ddl)
         self.assertNotIn("AUTOINCREMENT", snapshot_ddl)
+        self.assertIn("created_at TEXT", transaction_ddl)
         self.assertIn("ON CONFLICT (user_id) DO NOTHING", upsert_sql)
 
 

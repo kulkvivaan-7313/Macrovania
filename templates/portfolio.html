@@ -3,15 +3,98 @@
 {% block title %}Portfolio{% endblock %}
 
 {% block content %}
-    <section class="content-card">
+    <section class="content-card portfolio-overview">
         <p class="eyebrow">YOUR INVESTMENTS</p>
         <h1>My Portfolio</h1>
-        <h2 id="virtual-balance" class="portfolio-balance">Loading...</h2>
-        <p id="portfolio-summary">Loading your paper-trading account...</p>
-        <div id="portfolio-holdings" class="portfolio-holdings"></div>
+        <div class="portfolio-metrics" aria-live="polite">
+            <div class="portfolio-metric portfolio-metric-primary">
+                <span>Total portfolio value</span>
+                <strong id="portfolio-value">Loading...</strong>
+            </div>
+            <div class="portfolio-metric">
+                <span>Available cash</span>
+                <strong id="portfolio-cash">Loading...</strong>
+            </div>
+            <div class="portfolio-metric">
+                <span>Unrealized P&amp;L</span>
+                <strong id="portfolio-unrealized">Loading...</strong>
+            </div>
+            <div class="portfolio-metric">
+                <span>Overall return</span>
+                <strong id="portfolio-return">Loading...</strong>
+            </div>
+            <div class="portfolio-metric">
+                <span>Change on latest trading day</span>
+                <strong id="portfolio-daily">Loading...</strong>
+            </div>
+        </div>
         <div id="portfolio-empty" class="empty-state" hidden>
             <h3>Your portfolio is waiting.</h3>
             <p>Visit Markets to start building your virtual portfolio.</p>
+        </div>
+    </section>
+
+    <section class="content-card">
+        <div class="portfolio-toolbar">
+            <div>
+                <p class="eyebrow">POSITIONS</p>
+                <h2>Holdings <span id="portfolio-holding-count"></span></h2>
+            </div>
+            <div class="portfolio-filters">
+                <label>
+                    Sort
+                    <select id="portfolio-sort">
+                        <option value="alphabetical">Alphabetical</option>
+                        <option value="value-high">Highest value</option>
+                        <option value="value-low">Lowest value</option>
+                        <option value="gainers">Biggest gainers</option>
+                        <option value="losers">Biggest losers</option>
+                    </select>
+                </label>
+                <label>
+                    Category or sector
+                    <select id="portfolio-category">
+                        <option value="">All holdings</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+        <div class="holding-columns" aria-hidden="true">
+            <span>Investment</span>
+            <span>Shares</span>
+            <span>Last price</span>
+            <span>Market value</span>
+            <span>Day</span>
+            <span>Unrealized P&amp;L</span>
+        </div>
+        <div id="portfolio-holdings" class="portfolio-holdings"></div>
+        <p id="portfolio-filter-empty" class="loading-message" hidden>
+            No holdings match this filter.
+        </p>
+        <p id="portfolio-error" class="portfolio-error" role="status" hidden></p>
+    </section>
+
+    <section id="holding-details" class="content-card holding-details" hidden>
+        <p class="eyebrow">POSITION DETAILS</p>
+        <h2 id="holding-details-title"></h2>
+        <div id="holding-details-summary" class="holding-detail-metrics"></div>
+        <div class="holding-detail-grid">
+            <div>
+                <h3>Price history</h3>
+                <p id="holding-chart-summary">Loading daily prices...</p>
+                <div class="portfolio-chart-wrap">
+                    <canvas
+                        id="holding-chart"
+                        role="img"
+                        aria-label="Daily closing prices for the selected holding">
+                        Your browser does not support the stock chart.
+                    </canvas>
+                </div>
+            </div>
+            <div>
+                <h3>Recent activity</h3>
+                <div id="holding-transactions" class="holding-transactions"></div>
+            </div>
         </div>
     </section>
 

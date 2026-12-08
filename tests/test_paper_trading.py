@@ -129,6 +129,91 @@ class PaperTradingApiTests(unittest.TestCase):
         self.assertEqual(available.status_code, 200)
         self.assertEqual(len(available.get_json()["snapshots"]), 1)
 
+    def test_portfolio_data_calculates_positions_and_preserves_history_on_refresh(self):
+        self.submit_trade("NVDA", "buy", 2)
+        quote = {
+            "previous_close": 11.0,
+            "07. latest trading day": "2026-12-07",
+            "latest trading timestamp": "2026-12-07T15:00:00+00:00",
+        }
+
+        with patch("app.get_stock_data", return_value=(12.0, quote)):
+            first = self.client.get("/api/portfolio")
+            refreshed = self.client.get("/api/portfolio")
+
+        self.assertEqual(first.status_code, 200)
+        result = first.get_json()
+        self.assertEqual(result["summary"]["portfolio_value"], 104.0)
+        self.assertEqual(result["summary"]["cash_balance"], 80.0)
+        self.assertEqual(result["summary"]["unrealized_profit_loss"], 4.0)
+        self.assertEqual(result["summary"]["overall_profit_loss"], 4.0)
+        self.assertEqual(result["summary"]["overall_return_percent"], 4.0)
+        self.assertEqual(result["summary"]["daily_change"], 2.0)
+        self.assertAlmostEqual(result["summary"]["daily_change_percent"], 2 / 22 * 100)
+        self.assertEqual(result["positions"][0]["shares"], 2)
+        self.assertEqual(result["positions"][0]["latest_trading_day"], "2026-12-07")
+        self.assertEqual(result["positions"][0]["average_cost"], 10.0)
+        self.assertEqual(result["positions"][0]["market_value"], 24.0)
+        self.assertIsNotNone(result["transactions"][0]["timestamp"])
+        refreshed_result = refreshed.get_json()
+        self.assertEqual(len(refreshed_result["snapshots"]), 2)
+        self.assertEqual(len(refreshed_result["transactions"]), 1)
+        self.assertEqual(
+            self.client.get("/api/account").get_json()["account"]["holdings"]["NVDA"],
+            {"shares": 2, "total_cost": 20.0},
+        )
+
+    def test_portfolio_daily_change_requires_matching_trading_days(self):
+        self.submit_trade("NVDA", "buy", 1)
+        self.submit_trade("AAPL", "buy", 1, request_id="request-2")
+        quotes = {
+            "NVDA": (12.0, {
+                "previous_close": 11.0,
+                "07. latest trading day": "2026-12-07",
+            }),
+            "AAPL": (22.0, {
+                "previous_close": 21.0,
+                "07. latest trading day": "2026-12-04",
+            }),
+        }
+
+        with patch(
+            "app.get_stock_data",
+            side_effect=lambda ticker, *_args: quotes[ticker],
+        ):
+            result = self.client.get("/api/portfolio").get_json()
+
+        self.assertIsNone(result["summary"]["daily_change"])
+        self.assertIsNone(result["summary"]["daily_change_percent"])
+        self.assertEqual(result["positions"][0]["daily_change"], 1.0)
+        self.assertEqual(result["positions"][1]["daily_change"], 1.0)
+
+    def test_portfolio_data_does_not_show_or_record_stale_prices(self):
+        self.submit_trade("NVDA", "buy", 1)
+
+        with patch("app.get_stock_data", return_value=None):
+            unavailable = self.client.get("/api/portfolio")
+
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(unavailable.get_json()["code"], "price_unavailable")
+        with patch("app.get_stock_data", return_value=(12.0, {"previous_close": 11.0})):
+            available = self.client.get("/api/portfolio")
+        self.assertEqual(available.status_code, 200)
+        self.assertEqual(len(available.get_json()["snapshots"]), 1)
+
+    def test_stock_history_is_limited_to_a_users_current_holdings(self):
+        self.submit_trade("NVDA", "buy", 1)
+        history = [{"timestamp": "2026-12-07T00:00:00Z", "close": 12.0}]
+
+        with patch("app.get_stock_history", return_value=history) as get_history:
+            response = self.client.get("/api/stocks/nvda/history")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["history"], history)
+        get_history.assert_called_once_with("NVDA", flask_app.API_KEY)
+
+        unheld = self.client.get("/api/stocks/TSLA/history")
+        self.assertEqual(unheld.status_code, 404)
+
     def test_submission_key_prevents_duplicate_trades_and_account_isolation(self):
         first = self.submit_trade("NVDA", "buy", 2, request_id="same-key")
         duplicate = self.submit_trade("NVDA", "buy", 2, request_id="same-key")

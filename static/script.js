@@ -9,6 +9,22 @@ const portfolioEmpty = document.getElementById("portfolio-empty");
 const portfolioChart = document.getElementById("portfolio-chart");
 const portfolioHistorySummary = document.getElementById("portfolio-history-summary");
 const virtualBalance = document.getElementById("virtual-balance");
+const portfolioValue = document.getElementById("portfolio-value");
+const portfolioCash = document.getElementById("portfolio-cash");
+const portfolioUnrealized = document.getElementById("portfolio-unrealized");
+const portfolioReturn = document.getElementById("portfolio-return");
+const portfolioDaily = document.getElementById("portfolio-daily");
+const portfolioSort = document.getElementById("portfolio-sort");
+const portfolioCategory = document.getElementById("portfolio-category");
+const holdingDetails = document.getElementById("holding-details");
+const holdingDetailsTitle = document.getElementById("holding-details-title");
+const holdingDetailsSummary = document.getElementById("holding-details-summary");
+const holdingChart = document.getElementById("holding-chart");
+const holdingChartSummary = document.getElementById("holding-chart-summary");
+const holdingTransactions = document.getElementById("holding-transactions");
+let portfolioPositions = [];
+let portfolioTransactions = [];
+let selectedHolding = null;
 // Fetches JSON data from the specified URL with the given options, handling errors and returning the parsed JSON.
 async function fetchJson(url, options) {
     const response = await fetch(url, options);
@@ -66,6 +82,22 @@ function formatCurrency(value) {
         style: "currency",
         currency: "USD"
     }).format(value);
+}
+
+function formatPercent(value) {
+    if (!Number.isFinite(value)) {
+        return "Unavailable";
+    }
+    return `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function setPortfolioMetric(element, value, tone) {
+    if (!element) {
+        return;
+    }
+    element.textContent = value;
+    element.classList.toggle("portfolio-positive", tone === "positive");
+    element.classList.toggle("portfolio-negative", tone === "negative");
 }
 
 function renderPortfolioChart(snapshots) {
@@ -167,37 +199,249 @@ function renderPortfolioChart(snapshots) {
     }
 }
 
-async function loadPortfolioHistory() {
+function renderPortfolioHistory(result) {
     if (!portfolioChart || !portfolioHistorySummary) {
         return;
     }
 
-    try {
-        const result = await fetchJson("/api/portfolio-history");
-        const snapshots = result.snapshots;
-        if (!snapshots.length) {
-            portfolioHistorySummary.textContent = "There is no portfolio history to show yet.";
-            return;
-        }
+    const snapshots = result.snapshots;
+    if (!snapshots.length) {
+        portfolioHistorySummary.textContent = "There is no portfolio history to show yet.";
+        return;
+    }
 
-        renderPortfolioChart(snapshots);
-        const latest = snapshots[snapshots.length - 1];
-        const gainLoss = latest.portfolio_value - result.starting_balance;
-        const returnPercent = result.starting_balance
-            ? gainLoss / result.starting_balance * 100
-            : 0;
-        portfolioHistorySummary.textContent =
-            `Account value: ${formatCurrency(latest.portfolio_value)}. ` +
-            `Holdings value: ${formatCurrency(latest.holdings_value)}. ` +
-            `Overall ${gainLoss >= 0 ? "gain" : "loss"}: ${formatCurrency(Math.abs(gainLoss))} ` +
-            `(${returnPercent >= 0 ? "+" : ""}${returnPercent.toFixed(2)}%).` +
-            (snapshots.length === 1
-                ? " One point is saved so far; come back later to see the trend."
-                : ` Showing ${snapshots.length} recorded snapshots.`);
+    renderPortfolioChart(snapshots);
+    const latest = snapshots[snapshots.length - 1];
+    const gainLoss = latest.portfolio_value - result.starting_balance;
+    const returnPercent = result.starting_balance
+        ? gainLoss / result.starting_balance * 100
+        : 0;
+    portfolioHistorySummary.textContent =
+        `Account value: ${formatCurrency(latest.portfolio_value)}. ` +
+        `Holdings value: ${formatCurrency(latest.holdings_value)}. ` +
+        `Overall ${gainLoss >= 0 ? "gain" : "loss"}: ${formatCurrency(Math.abs(gainLoss))} ` +
+        `(${returnPercent >= 0 ? "+" : ""}${returnPercent.toFixed(2)}%).` +
+        (snapshots.length === 1
+            ? " One point is saved so far; come back later to see the trend."
+            : ` Showing ${snapshots.length} recorded snapshots.`);
+}
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[character]);
+}
+
+function renderPortfolioMetrics(summary) {
+    setPortfolioMetric(portfolioValue, formatCurrency(summary.portfolio_value));
+    setPortfolioMetric(portfolioCash, formatCurrency(summary.cash_balance));
+    setPortfolioMetric(
+        portfolioUnrealized,
+        formatCurrency(summary.unrealized_profit_loss),
+        summary.unrealized_profit_loss > 0 ? "positive"
+            : summary.unrealized_profit_loss < 0 ? "negative" : null
+    );
+    setPortfolioMetric(
+        portfolioReturn,
+        `${formatCurrency(summary.overall_profit_loss)} · ${formatPercent(summary.overall_return_percent)}`,
+        summary.overall_profit_loss > 0 ? "positive"
+            : summary.overall_profit_loss < 0 ? "negative" : null
+    );
+    setPortfolioMetric(
+        portfolioDaily,
+        summary.daily_change === null
+            ? "Unavailable"
+            : `${formatCurrency(summary.daily_change)} · ${formatPercent(summary.daily_change_percent)}`,
+        summary.daily_change > 0 ? "positive"
+            : summary.daily_change < 0 ? "negative" : null
+    );
+}
+
+function renderPortfolioRows() {
+    const filter = portfolioCategory.value.split(":");
+    const positions = portfolioPositions.filter(position =>
+        !portfolioCategory.value || position[filter[0]] === filter[1]
+    );
+    const sorting = {
+        "value-high": (a, b) => b.market_value - a.market_value,
+        "value-low": (a, b) => a.market_value - b.market_value,
+        gainers: (a, b) => b.unrealized_profit_loss - a.unrealized_profit_loss,
+        losers: (a, b) => a.unrealized_profit_loss - b.unrealized_profit_loss,
+        alphabetical: (a, b) => a.ticker.localeCompare(b.ticker),
+    };
+    positions.sort(sorting[portfolioSort.value]);
+    document.getElementById("portfolio-holdings").innerHTML = positions.map(position => {
+        const tone = value => value > 0 ? "portfolio-positive"
+            : value < 0 ? "portfolio-negative" : "";
+        return `
+            <button type="button" class="portfolio-row" data-ticker="${escapeHtml(position.ticker)}"
+                aria-pressed="${position.ticker === selectedHolding}">
+                <span class="holding-identity">
+                    <span class="holding-icon" aria-hidden="true">${escapeHtml(position.ticker.slice(0, 2))}</span>
+                    <span class="holding-name"><strong>${escapeHtml(position.ticker)}</strong>
+                    <small>${escapeHtml(position.name)}</small></span>
+                </span>
+                <span><small class="holding-value-label">Shares</small><strong>${position.shares}</strong></span>
+                <span><small class="holding-value-label">Last price</small><strong>${formatCurrency(position.current_price)}</strong></span>
+                <span><small class="holding-value-label">Market value</small><strong>${formatCurrency(position.market_value)}</strong></span>
+                <span><small class="holding-value-label">Day</small><strong class="${tone(position.daily_change)}">${formatPercent(position.daily_change_percent)}</strong></span>
+                <span><small class="holding-value-label">Unrealized P&amp;L</small><strong class="${tone(position.unrealized_profit_loss)}">${formatCurrency(position.unrealized_profit_loss)}</strong></span>
+            </button>`;
+    }).join("");
+    document.getElementById("portfolio-holding-count").textContent =
+        `(${portfolioPositions.length})`;
+    document.getElementById("portfolio-empty").hidden = portfolioPositions.length > 0;
+    document.getElementById("portfolio-filter-empty").hidden =
+        positions.length > 0 || portfolioPositions.length === 0;
+}
+
+function renderHoldingChart(history) {
+    if (!history.length) {
+        holdingChartSummary.textContent = "No daily price history is available.";
+        return;
+    }
+    const context = holdingChart.getContext("2d");
+    const width = Math.max(holdingChart.clientWidth, 280);
+    const height = 240;
+    const ratio = window.devicePixelRatio || 1;
+    holdingChart.width = width * ratio;
+    holdingChart.height = height * ratio;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const prices = history.map(point => point.close);
+    let min = Math.min(...prices);
+    let max = Math.max(...prices);
+    if (min === max) {
+        min -= Math.max(min * 0.03, 1);
+        max += Math.max(max * 0.03, 1);
+    }
+    const left = 64;
+    const top = 14;
+    const bottom = 32;
+    const x = index => left + index * (width - left - 12) / Math.max(history.length - 1, 1);
+    const y = price => top + (max - price) / (max - min) * (height - top - bottom);
+    context.clearRect(0, 0, width, height);
+    context.font = "11px Nunito, sans-serif";
+    context.textAlign = "right";
+    context.textBaseline = "middle";
+    for (let index = 0; index <= 3; index += 1) {
+        const price = min + (max - min) * index / 3;
+        const yPosition = y(price);
+        context.strokeStyle = "#293b56";
+        context.beginPath();
+        context.moveTo(left, yPosition);
+        context.lineTo(width - 12, yPosition);
+        context.stroke();
+        context.fillStyle = "#94a3b8";
+        context.fillText(formatCurrency(price), left - 6, yPosition);
+    }
+    context.strokeStyle = "#38bdf8";
+    context.beginPath();
+    history.forEach((point, index) => {
+        if (index) context.lineTo(x(index), y(point.close));
+        else context.moveTo(x(index), y(point.close));
+    });
+    context.stroke();
+    context.fillStyle = "#94a3b8";
+    context.textBaseline = "top";
+    context.textAlign = "left";
+    context.fillText(history[0].timestamp.slice(0, 10), left, height - 12);
+    context.textAlign = "right";
+    context.fillText(history[history.length - 1].timestamp.slice(0, 10), width - 12, height - 12);
+    holdingChartSummary.textContent = `${history.length} daily closing prices from Alpaca IEX.`;
+}
+
+async function showHoldingDetails(ticker) {
+    selectedHolding = ticker;
+    renderPortfolioRows();
+    const position = portfolioPositions.find(item => item.ticker === ticker);
+    if (!position) return;
+
+    holdingDetails.hidden = false;
+    holdingDetailsTitle.textContent = `${ticker} · ${position.name}`;
+    holdingDetailsSummary.innerHTML = [
+        ["Last price", formatCurrency(position.current_price)],
+        ["Shares", position.shares],
+        ["Position value", formatCurrency(position.market_value)],
+        ["Average cost", formatCurrency(position.average_cost)],
+        ["Unrealized P&L", formatCurrency(position.unrealized_profit_loss)],
+        ["Trading day", position.latest_trading_day || "Unavailable"],
+        ["Last trade", position.latest_trading_timestamp
+            ? new Date(position.latest_trading_timestamp).toLocaleString()
+            : "Timestamp unavailable"],
+    ].map(([label, value]) => `
+        <div class="holding-detail-metric"><span class="holding-value-label">${label}</span>
+        <strong>${escapeHtml(value)}</strong></div>`).join("");
+
+    const transactions = portfolioTransactions.filter(item => item.ticker === ticker);
+    holdingTransactions.innerHTML = transactions.length
+        ? transactions.map(item => `
+            <div class="holding-transaction">
+                <span><strong>${item.side.toUpperCase()} ${item.quantity}</strong>
+                <small>${item.quantity} at ${formatCurrency(item.price)} ·
+                ${item.timestamp ? new Date(item.timestamp).toLocaleString() : "Date not recorded"}</small>
+                ${item.realized_profit_loss === null ? "" : `<small>Realized ${formatCurrency(item.realized_profit_loss)}</small>`}</span>
+                <span>${formatCurrency(item.total)}</span>
+            </div>`).join("")
+        : "No recorded trades for this holding.";
+
+    holdingChartSummary.textContent = "Loading daily prices...";
+    try {
+        const result = await fetchJson(`/api/stocks/${encodeURIComponent(ticker)}/history`);
+        if (selectedHolding === ticker) {
+            renderHoldingChart(result.history);
+        }
     } catch (error) {
-        portfolioHistorySummary.textContent = error.message;
+        holdingChartSummary.textContent = error.message;
     }
 }
+
+async function loadPortfolio() {
+    const error = document.getElementById("portfolio-error");
+    try {
+        const result = await fetchJson("/api/portfolio");
+        renderPortfolioMetrics(result.summary);
+        portfolioPositions = result.positions;
+        portfolioTransactions = result.transactions;
+        portfolioCategory.innerHTML = '<option value="">All holdings</option>';
+        const filters = new Set();
+        portfolioPositions.forEach(position => {
+            filters.add(`category:${position.category}`);
+            filters.add(`sector:${position.sector}`);
+        });
+        [...filters].sort().forEach(value => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = `${value.split(":")[1]} (${value.split(":")[0]})`;
+            portfolioCategory.appendChild(option);
+        });
+        renderPortfolioRows();
+        renderPortfolioHistory(result);
+        error.hidden = true;
+    } catch (exception) {
+        error.textContent = exception.message;
+        error.hidden = false;
+        [
+            portfolioValue,
+            portfolioCash,
+            portfolioUnrealized,
+            portfolioReturn,
+            portfolioDaily,
+        ].forEach(element => setPortfolioMetric(element, "Unavailable"));
+    }
+}
+
+if (portfolioValue) {
+    portfolioSort.addEventListener("change", renderPortfolioRows);
+    portfolioCategory.addEventListener("change", renderPortfolioRows);
+    document.getElementById("portfolio-holdings").addEventListener("click", event => {
+        const row = event.target.closest(".portfolio-row");
+        if (row) showHoldingDetails(row.dataset.ticker);
+    });
+}
+
 // Classifies the market move based on the percentage change and returns a label and CSS class for styling.
 function classifyMarketMove(changePercent) {
     if (!Number.isFinite(changePercent)) {
@@ -402,6 +646,6 @@ if (virtualBalance || portfolioSummary) {
 if (stockList) {
     loadStocks();
 }
-if (portfolioChart) {
-    loadPortfolioHistory();
+if (portfolioValue) {
+    loadPortfolio();
 }

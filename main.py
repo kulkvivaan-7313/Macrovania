@@ -1,7 +1,7 @@
 
 import math
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import requests
 from dotenv import load_dotenv
@@ -133,6 +133,59 @@ def get_stock_data(ticker, api_key):
     }
 
     return current_price, quote
+
+
+def get_stock_history(ticker, api_key, days=30):
+    if not api_key or not API_SECRET:
+        print("Alpaca API key or secret is missing from the environment.")
+        return None
+
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(days=days)
+    try:
+        response = requests.get(
+            f"https://data.alpaca.markets/v2/stocks/{ticker}/bars",
+            headers={
+                "APCA-API-KEY-ID": api_key,
+                "APCA-API-SECRET-KEY": API_SECRET,
+            },
+            params={
+                "timeframe": "1Day",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "limit": 1000,
+                "feed": "iex",
+                "adjustment": "raw",
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except requests.exceptions.RequestException as error:
+        print("Unable to retrieve stock history:", error)
+        return None
+
+    bars = data.get("bars") if isinstance(data, dict) else None
+    if not isinstance(bars, list):
+        print("Alpaca returned invalid daily bars for", ticker)
+        return None
+
+    history = []
+    for bar in bars:
+        if not isinstance(bar, dict) or not isinstance(bar.get("t"), str):
+            continue
+        try:
+            timestamp = datetime.fromisoformat(bar["t"].replace("Z", "+00:00"))
+            close = float(bar["c"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if timestamp.tzinfo is None or not math.isfinite(close) or close <= 0:
+            continue
+        history.append({"timestamp": bar["t"], "close": close})
+
+    history.sort(key=lambda point: point["timestamp"])
+    return history
+
 
 def run_macrovania():
     print("Welcome to Macrovania! A world of Wall Street with fake money! For now, this is the beta version of this. To find your ticker and result, please kindly input your stock ticker(eg. NVDA), and then we will return you the result! Thx :) -Vivaan(CEO of Macrovania):)")

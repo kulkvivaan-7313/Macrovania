@@ -7,6 +7,7 @@ import unittest
 from contextlib import closing
 
 from paper_trading import (
+    get_trade_history,
     execute_trade,
     get_account,
     record_portfolio_snapshot,
@@ -111,6 +112,53 @@ class SQLiteMigrationTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM auth_identities"
             ).fetchone()[0]
         self.assertEqual(identity_count, 0)
+
+    def test_existing_transactions_get_nullable_timestamps_without_data_loss(self):
+        legacy_path = os.path.join(self.temp_dir.name, "legacy.sqlite3")
+        response = (
+            '{"ticker":"NVDA","side":"buy","quantity":1,"price":10,'
+            '"total":10,"realized_profit_loss":null}'
+        )
+        with closing(sqlite3.connect(legacy_path)) as connection:
+            connection.execute("""
+                CREATE TABLE transactions (
+                    user_id TEXT NOT NULL,
+                    request_id TEXT NOT NULL,
+                    request_fingerprint TEXT NOT NULL,
+                    response TEXT NOT NULL,
+                    PRIMARY KEY (user_id, request_id)
+                )
+            """)
+            connection.execute(
+                "INSERT INTO transactions VALUES (?, ?, ?, ?)",
+                ("legacy-user", "legacy-trade", '["NVDA","buy",1]', response),
+            )
+            connection.commit()
+
+        history = get_trade_history(legacy_path, "legacy-user")
+
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["ticker"], "NVDA")
+        self.assertEqual(history[0]["side"], "buy")
+        self.assertIsNone(history[0]["timestamp"])
+        with closing(sqlite3.connect(legacy_path)) as connection:
+            transaction_columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(transactions)")
+            }
+        self.assertIn("created_at", transaction_columns)
+
+    def test_import_supports_legacy_transactions_without_timestamps(self):
+        with closing(sqlite3.connect(self.source_path)) as connection:
+            connection.execute("ALTER TABLE transactions DROP COLUMN created_at")
+            connection.commit()
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            _migrate(self.source_path, self.target_path)
+
+        history = get_trade_history(self.target_path, "google-user")
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["ticker"], "NVDA")
+        self.assertIsNone(history[0]["timestamp"])
 
 
 if __name__ == "__main__":

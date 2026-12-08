@@ -19,6 +19,7 @@ from sqlalchemy import (
     URL,
     create_engine,
     event,
+    inspect,
     text,
 )
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
@@ -54,6 +55,7 @@ transactions_table = Table(
     Column("request_id", Text, primary_key=True, nullable=False),
     Column("request_fingerprint", Text, nullable=False),
     Column("response", Text, nullable=False),
+    Column("created_at", Text, nullable=True),
 )
 portfolio_snapshots_table = Table(
     "portfolio_snapshots",
@@ -144,6 +146,13 @@ def _ensure_schema(database_location, engine):
                 connection.execute(text("SELECT pg_advisory_xact_lock(724198311)"))
             for table in metadata.sorted_tables:
                 connection.execute(CreateTable(table, if_not_exists=True))
+            transaction_columns = {
+                column["name"] for column in inspect(connection).get_columns("transactions")
+            }
+            if "created_at" not in transaction_columns:
+                connection.exec_driver_sql(
+                    "ALTER TABLE transactions ADD COLUMN created_at TEXT"
+                )
         _INITIALIZED_DATABASES.add(database_location)
 
 
@@ -327,6 +336,35 @@ def get_previous_trade(database_path, user_id, request_id, ticker, side, quantit
                 "duplicate_submission",
             )
         return json.loads(previous["response"])
+
+
+def get_trade_history(database_path, user_id, limit=100):
+    with _connect(database_path) as connection:
+        rows = connection.execute(
+            text("""
+            SELECT request_id, created_at, response
+            FROM transactions
+            WHERE user_id = :user_id
+            ORDER BY CASE WHEN created_at IS NULL THEN 1 ELSE 0 END,
+                     created_at DESC, request_id DESC
+            LIMIT :limit
+            """),
+            {"user_id": user_id, "limit": limit},
+        ).mappings().all()
+        history = []
+        for row in rows:
+            trade = json.loads(row["response"])
+            history.append({
+                "request_id": row["request_id"],
+                "timestamp": row["created_at"],
+                "ticker": trade["ticker"],
+                "side": trade["side"],
+                "quantity": trade["quantity"],
+                "price": trade["price"],
+                "total": trade["total"],
+                "realized_profit_loss": trade["realized_profit_loss"],
+            })
+        return history
 
 
 def record_portfolio_snapshot(database_path, user_id, prices):
@@ -540,14 +578,15 @@ def execute_trade(
             connection.execute(
                 text("""
             INSERT INTO transactions
-                (user_id, request_id, request_fingerprint, response)
-            VALUES (:user_id, :request_id, :fingerprint, :response)
+                (user_id, request_id, request_fingerprint, response, created_at)
+            VALUES (:user_id, :request_id, :fingerprint, :response, :created_at)
             """),
                 {
                     "user_id": user_id,
                     "request_id": request_id,
                     "fingerprint": fingerprint,
                     "response": json.dumps(response, separators=(",", ":")),
+                    "created_at": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                 },
             )
             return response

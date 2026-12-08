@@ -15,11 +15,12 @@ from flask import (
 from dotenv import load_dotenv
 from authlib.integrations.flask_client import OAuth
 from stocks import STOCKS 
-from main import get_stock_data, API_KEY
+from main import get_stock_data, get_stock_history, API_KEY
 from paper_trading import (
     TradeError,
     execute_trade,
     get_account,
+    get_trade_history,
     get_previous_trade,
     record_portfolio_snapshot,
     resolve_provider_identity,
@@ -355,6 +356,131 @@ def account():
     return jsonify(account=user_account)
 
 
+@app.route("/api/portfolio")
+def portfolio_data():
+    user_id = _authenticated_user_id()
+    if not user_id:
+        return jsonify(error="Please log in to view your portfolio.", code="authentication_required"), 401
+
+    try:
+        user_account = get_account(
+            app.config["DATABASE"],
+            user_id,
+            app.config["PAPER_STARTING_BALANCE"],
+        )
+        positions = []
+        prices = {}
+        previous_close_value = 0
+        daily_change = 0
+        daily_data_available = True
+        daily_trading_day = None
+        holdings_value = 0
+        for ticker, holding in user_account["holdings"].items():
+            if ticker not in STOCKS:
+                return jsonify(
+                    error=f"Market details are unavailable for holding {ticker}.",
+                    code="ticker_unavailable",
+                ), 503
+            stock_data = get_stock_data(ticker, API_KEY)
+            if stock_data is None:
+                return jsonify(
+                    error=f"Unable to get the latest price for {ticker}. Portfolio values are unavailable.",
+                    code="price_unavailable",
+                ), 503
+
+            current_price, quote = stock_data
+            previous_close = quote.get("previous_close")
+            shares = holding["shares"]
+            market_value = round(current_price * shares, 2)
+            position_cost = holding["total_cost"]
+            unrealized_profit_loss = round(market_value - position_cost, 2)
+            day_change = None
+            day_change_percent = None
+            trading_day = quote.get("07. latest trading day")
+            if not trading_day:
+                daily_data_available = False
+            elif daily_trading_day is None:
+                daily_trading_day = trading_day
+            elif daily_trading_day != trading_day:
+                daily_data_available = False
+
+            if previous_close is None or previous_close <= 0:
+                daily_data_available = False
+            else:
+                previous_position_value = previous_close * shares
+                day_change = round((current_price - previous_close) * shares, 2)
+                day_change_percent = (current_price - previous_close) / previous_close * 100
+                previous_close_value += previous_position_value
+                daily_change += day_change
+
+            stock = STOCKS[ticker]
+            positions.append({
+                "ticker": ticker,
+                "name": stock["name"],
+                "category": stock["category"],
+                "sector": stock["sector"],
+                "exchange": stock["exchange"],
+                "shares": shares,
+                "current_price": current_price,
+                "market_value": market_value,
+                "daily_change": day_change,
+                "daily_change_percent": day_change_percent,
+                "cost_basis": position_cost,
+                "average_cost": position_cost / shares,
+                "unrealized_profit_loss": unrealized_profit_loss,
+                "unrealized_return_percent": (
+                    unrealized_profit_loss / position_cost * 100
+                    if position_cost
+                    else None
+                ),
+                "latest_trading_day": trading_day,
+                "latest_trading_timestamp": quote.get("latest trading timestamp"),
+            })
+            prices[ticker] = current_price
+            holdings_value += market_value
+
+        if not positions:
+            daily_data_available = False
+        snapshots = record_portfolio_snapshot(
+            app.config["DATABASE"],
+            user_id,
+            prices,
+        )
+        total_value = round(user_account["balance"] + holdings_value, 2)
+        total_profit_loss = round(total_value - user_account["starting_balance"], 2)
+        daily_change = round(daily_change, 2) if daily_data_available else None
+        return jsonify(
+            account=user_account,
+            positions=positions,
+            summary={
+                "portfolio_value": total_value,
+                "cash_balance": user_account["balance"],
+                "holdings_value": round(holdings_value, 2),
+                "unrealized_profit_loss": round(
+                    sum(position["unrealized_profit_loss"] for position in positions),
+                    2,
+                ),
+                "overall_profit_loss": total_profit_loss,
+                "overall_return_percent": (
+                    total_profit_loss / user_account["starting_balance"] * 100
+                    if user_account["starting_balance"]
+                    else None
+                ),
+                "daily_change": daily_change,
+                "daily_change_percent": (
+                    daily_change / previous_close_value * 100
+                    if daily_change is not None and previous_close_value
+                    else None
+                ),
+            },
+            transactions=get_trade_history(app.config["DATABASE"], user_id),
+            starting_balance=user_account["starting_balance"],
+            snapshots=snapshots,
+        )
+    except TradeError as error:
+        return jsonify(error=str(error), code=error.error_code), error.status_code
+
+
 def _latest_available_price(ticker):
     if time.time() - stock_cache["last_updated"] < CACHE_DURATION:
         cached_price = stock_cache["prices"].get(ticker, {}).get("price")
@@ -365,6 +491,33 @@ def _latest_available_price(ticker):
     if stock_data is None:
         return None
     return stock_data[0]
+
+
+@app.route("/api/stocks/<ticker>/history")
+def stock_history(ticker):
+    user_id = _authenticated_user_id()
+    if not user_id:
+        return jsonify(error="Please log in to view stock history.", code="authentication_required"), 401
+
+    ticker = ticker.strip().upper()
+    if ticker not in STOCKS:
+        return jsonify(error="That stock is not available for paper trading.", code="invalid_ticker"), 400
+
+    try:
+        user_account = get_account(
+            app.config["DATABASE"],
+            user_id,
+            app.config["PAPER_STARTING_BALANCE"],
+        )
+    except TradeError as error:
+        return jsonify(error=str(error), code=error.error_code), error.status_code
+    if ticker not in user_account["holdings"]:
+        return jsonify(error="You do not currently hold this stock.", code="holding_not_found"), 404
+
+    history = get_stock_history(ticker, API_KEY)
+    if history is None:
+        return jsonify(error="Stock price history is unavailable; please try again.", code="price_unavailable"), 503
+    return jsonify(ticker=ticker, history=history)
 
 
 @app.route("/api/portfolio-history")
@@ -472,7 +625,7 @@ def trade():
 
 @app.after_request
 def prevent_private_api_caching(response):
-    if request.endpoint in {"account", "portfolio_history", "trade"}:
+    if request.endpoint in {"account", "portfolio_data", "stock_history", "portfolio_history", "trade"}:
         response.headers["Cache-Control"] = "no-store"
     return response
 
