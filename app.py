@@ -629,6 +629,17 @@ def prevent_private_api_caching(response):
         response.headers["Cache-Control"] = "no-store"
     return response
 
+@app.route("/robots.txt")
+def robots_txt():
+    return app.response_class(
+        response=(
+            "User-agent: *\n"
+            "Allow: /\n\n"
+            "Sitemap: https://macrovania.onrender.com/sitemap.xml\n"
+        ),
+        mimetype="text/plain"
+    )
+
 
 if __name__ == "__main__":
     app.run(debug=True)
