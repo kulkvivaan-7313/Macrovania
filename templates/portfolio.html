@@ -99,20 +99,37 @@
     </section>
 
     <section class="content-card">
-        <p class="eyebrow">PORTFOLIO PERFORMANCE</p>
-        <h2>Value over time</h2>
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">PORTFOLIO PERFORMANCE</p>
+                <h2>Value over time</h2>
+            </div>
+            <button type="button" class="portfolio-report-button" id="download-portfolio-report" disabled>
+                Download portfolio report (PDF)
+            </button>
+        </div>
+        <div class="portfolio-performance-metrics" aria-live="polite">
+            <div class="portfolio-performance-metric">
+                <span>Account value</span>
+                <strong id="history-account-value">Loading...</strong>
+            </div>
+            <div class="portfolio-performance-metric">
+                <span>Holdings value</span>
+                <strong id="history-holdings-value">Loading...</strong>
+            </div>
+            <div class="portfolio-performance-metric">
+                <span>Overall gain / loss</span>
+                <strong id="history-overall-loss">Loading...</strong>
+            </div>
+        </div>
         <p id="portfolio-history-summary">Loading recorded values...</p>
         <div class="portfolio-chart-wrap">
             <canvas
                 id="portfolio-chart"
                 role="img"
-                aria-label="Graph showing total account value and holdings market value over time">
+                aria-label="Graph showing total portfolio value over time">
                 Your browser does not support the portfolio chart.
             </canvas>
-        </div>
-        <div class="portfolio-chart-legend">
-            <span><i class="legend-account"></i>Total account value</span>
-            <span><i class="legend-holdings"></i>Holdings market value</span>
         </div>
         <p class="market-disclaimer">
             Each point is saved when you open this page, using the latest available market prices.

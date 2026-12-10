@@ -675,33 +675,38 @@ p {
     height: 300px;
 }
 
-.portfolio-chart-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 18px;
-    margin-top: 14px;
+.portfolio-performance-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 20px 0;
+    text-align: left;
 }
 
-.portfolio-chart-legend span {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: #cbd5e1;
-    font-size: 0.85rem;
+.portfolio-performance-metric {
+    min-width: 0;
+    padding: 16px;
+    background: #0d0d0d;
+    border: 1px solid #292929;
+    border-radius: 10px;
 }
 
-.portfolio-chart-legend i {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
+.portfolio-performance-metric span {
+    display: block;
+    color: #94a3b8;
+    font-size: 0.8rem;
 }
 
-.legend-account {
-    background: #38bdf8;
+.portfolio-performance-metric strong {
+    display: block;
+    margin-top: 5px;
+    color: #f1f5f9;
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
 }
 
-.legend-holdings {
-    background: #a78bfa;
+.portfolio-report-button {
+    white-space: nowrap;
 }
 
 .page-links {
@@ -939,6 +944,14 @@ select:focus-visible {
     .portfolio-toolbar {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .portfolio-performance-metrics {
+        grid-template-columns: 1fr;
+    }
+
+    .portfolio-report-button {
+        width: 100%;
     }
 
     .holding-columns {

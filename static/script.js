@@ -8,6 +8,10 @@ const portfolioSummary = document.getElementById("portfolio-summary");
 const portfolioEmpty = document.getElementById("portfolio-empty");
 const portfolioChart = document.getElementById("portfolio-chart");
 const portfolioHistorySummary = document.getElementById("portfolio-history-summary");
+const historyAccountValue = document.getElementById("history-account-value");
+const historyHoldingsValue = document.getElementById("history-holdings-value");
+const historyOverallLoss = document.getElementById("history-overall-loss");
+const downloadPortfolioReport = document.getElementById("download-portfolio-report");
 const virtualBalance = document.getElementById("virtual-balance");
 const portfolioValue = document.getElementById("portfolio-value");
 const portfolioCash = document.getElementById("portfolio-cash");
@@ -25,6 +29,7 @@ const holdingTransactions = document.getElementById("holding-transactions");
 let portfolioPositions = [];
 let portfolioTransactions = [];
 let selectedHolding = null;
+let portfolioReport = null;
 // Fetches JSON data from the specified URL with the given options, handling errors and returning the parsed JSON.
 async function fetchJson(url, options) {
     const response = await fetch(url, options);
@@ -110,10 +115,7 @@ function renderPortfolioChart(snapshots) {
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     context.clearRect(0, 0, width, height);
 
-    const values = snapshots.flatMap(snapshot => [
-        snapshot.portfolio_value,
-        snapshot.holdings_value
-    ]);
+    const values = snapshots.map(snapshot => snapshot.portfolio_value);
     let minimum = Math.min(...values);
     let maximum = Math.max(...values);
     if (minimum === maximum) {
@@ -155,31 +157,46 @@ function renderPortfolioChart(snapshots) {
             y
         );
     }
-// Draw the portfolio value and holdings value series on the chart.
-    function drawSeries(key, color) {
-        context.strokeStyle = color;
-        context.fillStyle = color;
-        context.lineWidth = 2.5;
+    if (snapshots.length > 1) {
+        const area = context.createLinearGradient(0, top, 0, height - bottom);
+        area.addColorStop(0, "rgba(56, 189, 248, 0.3)");
+        area.addColorStop(1, "rgba(56, 189, 248, 0)");
         context.beginPath();
         snapshots.forEach((snapshot, index) => {
             const x = xFor(index);
-            const y = yFor(snapshot[key]);
+            const y = yFor(snapshot.portfolio_value);
             if (index === 0) {
                 context.moveTo(x, y);
             } else {
                 context.lineTo(x, y);
             }
         });
-        context.stroke();
-        snapshots.forEach((snapshot, index) => {
-            context.beginPath();
-            context.arc(xFor(index), yFor(snapshot[key]), 3.5, 0, Math.PI * 2);
-            context.fill();
-        });
+        context.lineTo(xFor(snapshots.length - 1), height - bottom);
+        context.lineTo(xFor(0), height - bottom);
+        context.closePath();
+        context.fillStyle = area;
+        context.fill();
     }
 
-    drawSeries("portfolio_value", "#38bdf8");
-    drawSeries("holdings_value", "#a78bfa");
+    context.strokeStyle = "#38bdf8";
+    context.lineWidth = 2.5;
+    context.beginPath();
+    snapshots.forEach((snapshot, index) => {
+        const x = xFor(index);
+        const y = yFor(snapshot.portfolio_value);
+        if (index === 0) {
+            context.moveTo(x, y);
+        } else {
+            context.lineTo(x, y);
+        }
+    });
+    context.stroke();
+    context.fillStyle = "#38bdf8";
+    snapshots.forEach((snapshot, index) => {
+        context.beginPath();
+        context.arc(xFor(index), yFor(snapshot.portfolio_value), 3.5, 0, Math.PI * 2);
+        context.fill();
+    });
 
     context.fillStyle = "#94a3b8";
     context.textAlign = snapshots.length === 1 ? "center" : "left";
@@ -205,25 +222,117 @@ function renderPortfolioHistory(result) {
     }
 
     const snapshots = result.snapshots;
+    const overallProfitLoss = result.summary.overall_profit_loss;
+    setPortfolioMetric(historyAccountValue, formatCurrency(result.summary.portfolio_value));
+    setPortfolioMetric(historyHoldingsValue, formatCurrency(result.summary.holdings_value));
+    setPortfolioMetric(
+        historyOverallLoss,
+        overallProfitLoss === 0
+            ? "$0.00 (break-even)"
+            : `${formatCurrency(Math.abs(overallProfitLoss))} ${overallProfitLoss < 0 ? "loss" : "gain"}`,
+        overallProfitLoss > 0 ? "positive" : overallProfitLoss < 0 ? "negative" : null
+    );
     if (!snapshots.length) {
         portfolioHistorySummary.textContent = "There is no portfolio history to show yet.";
         return;
     }
 
     renderPortfolioChart(snapshots);
-    const latest = snapshots[snapshots.length - 1];
-    const gainLoss = latest.portfolio_value - result.starting_balance;
-    const returnPercent = result.starting_balance
-        ? gainLoss / result.starting_balance * 100
-        : 0;
     portfolioHistorySummary.textContent =
-        `Account value: ${formatCurrency(latest.portfolio_value)}. ` +
-        `Holdings value: ${formatCurrency(latest.holdings_value)}. ` +
-        `Overall ${gainLoss >= 0 ? "gain" : "loss"}: ${formatCurrency(Math.abs(gainLoss))} ` +
-        `(${returnPercent >= 0 ? "+" : ""}${returnPercent.toFixed(2)}%).` +
         (snapshots.length === 1
-            ? " One point is saved so far; come back later to see the trend."
-            : ` Showing ${snapshots.length} recorded snapshots.`);
+            ? "One point is saved so far; come back later to see the trend."
+            : `Showing ${snapshots.length} recorded snapshots.`);
+}
+
+function pdfSafeText(value) {
+    return String(value)
+        .replace(/[^\x20-\x7E]/g, "?")
+        .replace(/\\/g, "\\\\")
+        .replace(/\(/g, "\\(")
+        .replace(/\)/g, "\\)");
+}
+
+function createTextPdf(lines) {
+    const linesPerPage = 48;
+    const pages = [];
+    for (let index = 0; index < lines.length; index += linesPerPage) {
+        pages.push(lines.slice(index, index + linesPerPage));
+    }
+
+    const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        `<< /Type /Pages /Kids [${pages.map((_, index) => `${4 + index * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`,
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ];
+    pages.forEach(pageLines => {
+        const pageObject = objects.length + 1;
+        const contentObject = pageObject + 1;
+        const commands = [
+            "BT",
+            "/F1 10 Tf",
+            "50 750 Td",
+            "14 TL",
+            ...pageLines.map(line => `(${pdfSafeText(line)}) Tj T*`),
+            "ET",
+        ].join("\n");
+        objects.push(
+            `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentObject} 0 R >>`,
+            `<< /Length ${commands.length} >>\nstream\n${commands}\nendstream`
+        );
+    });
+
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    objects.forEach((object, index) => {
+        offsets.push(pdf.length);
+        pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    });
+    const xrefOffset = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    offsets.slice(1).forEach(offset => {
+        pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+    });
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+    return new Blob([pdf], { type: "application/pdf" });
+}
+
+function downloadPortfolioPdf() {
+    if (!portfolioReport) {
+        throw new Error("Portfolio data is not available for a report yet.");
+    }
+
+    const { positions, snapshots, summary, starting_balance: startingBalance } =
+        portfolioReport;
+    const reportLines = [
+        "Macrovania Portfolio Report",
+        `Generated: ${new Date().toLocaleString()}`,
+        "",
+        "Portfolio summary",
+        `Account value: ${formatCurrency(summary.portfolio_value)}`,
+        `Holdings value: ${formatCurrency(summary.holdings_value)}`,
+        `Available cash: ${formatCurrency(summary.cash_balance)}`,
+        `Starting balance: ${formatCurrency(startingBalance)}`,
+        `Overall ${summary.overall_profit_loss < 0 ? "loss" : "gain"}: ${formatCurrency(Math.abs(summary.overall_profit_loss))} (${formatPercent(summary.overall_return_percent)})`,
+        "",
+        "Current holdings",
+        ...(positions.length
+            ? positions.map(position =>
+                `${position.ticker} - ${position.shares} shares - value ${formatCurrency(position.market_value)} - unrealized P/L ${formatCurrency(position.unrealized_profit_loss)}`
+            )
+            : ["No current holdings."]),
+        "",
+        `Portfolio value history (${snapshots.length} snapshots)`,
+        ...snapshots.map(snapshot =>
+            `${new Date(snapshot.timestamp).toLocaleString()} - ${formatCurrency(snapshot.portfolio_value)}`
+        ),
+    ];
+    const blob = createTextPdf(reportLines);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `macrovania-portfolio-${new Date().toISOString().slice(0, 10)}.pdf`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, character => ({
@@ -402,6 +511,7 @@ async function loadPortfolio() {
     const error = document.getElementById("portfolio-error");
     try {
         const result = await fetchJson("/api/portfolio");
+        portfolioReport = result;
         renderPortfolioMetrics(result.summary);
         portfolioPositions = result.positions;
         portfolioTransactions = result.transactions;
@@ -419,6 +529,7 @@ async function loadPortfolio() {
         });
         renderPortfolioRows();
         renderPortfolioHistory(result);
+        downloadPortfolioReport.disabled = false;
         error.hidden = true;
     } catch (exception) {
         error.textContent = exception.message;
@@ -430,6 +541,12 @@ async function loadPortfolio() {
             portfolioReturn,
             portfolioDaily,
         ].forEach(element => setPortfolioMetric(element, "Unavailable"));
+        [
+            historyAccountValue,
+            historyHoldingsValue,
+            historyOverallLoss,
+        ].forEach(element => setPortfolioMetric(element, "Unavailable"));
+        downloadPortfolioReport.disabled = true;
     }
 }
 
@@ -439,6 +556,15 @@ if (portfolioValue) {
     document.getElementById("portfolio-holdings").addEventListener("click", event => {
         const row = event.target.closest(".portfolio-row");
         if (row) showHoldingDetails(row.dataset.ticker);
+    });
+    downloadPortfolioReport.addEventListener("click", () => {
+        try {
+            downloadPortfolioPdf();
+        } catch (error) {
+            const portfolioError = document.getElementById("portfolio-error");
+            portfolioError.textContent = error.message;
+            portfolioError.hidden = false;
+        }
     });
 }
 
