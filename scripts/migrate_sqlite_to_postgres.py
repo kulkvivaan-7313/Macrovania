@@ -85,7 +85,7 @@ def _migrate(source_path, target_url, dry_run=False):
         with engine.begin() as target:
             if target.dialect.name == "postgresql":
                 target.exec_driver_sql(
-                    "LOCK TABLE accounts, transactions, portfolio_snapshots "
+                    "LOCK TABLE accounts, auth_identities, transactions, portfolio_snapshots "
                     "IN ACCESS EXCLUSIVE MODE"
                 )
             target_counts = {
