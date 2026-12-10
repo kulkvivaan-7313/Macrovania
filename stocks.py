@@ -228,6 +228,81 @@ STOCKS = {
         "sector": "Grocery Stores",
         "exchange": "NYSE",
         "description": "Kroger is a retail company that operates supermarkets and multi-department stores."
+    },
+    "MAR": {
+        "name": "Marriott International, Inc.",
+        "category": "Consumer Cyclical",
+        "sector": "Hotels",
+        "exchange": "NASDAQ",
+        "description": "Marriott is a multinational diversified hospitality company."
+
+    },
+    "HLT": {
+        "name": "Hilton Worldwide Holdings Inc.",
+        "category": "Consumer Cyclical",
+        "sector": "Hotels",
+        "exchange": "NYSE",
+        "description": "Hilton is a global hospitality company."
+    },
+    "DAL": {
+        "name": "Delta Air Lines, Inc.",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NYSE",
+        "description": "Delta is a major American airline."
+    },
+    "UAL": {
+        "name": "United Airlines Holdings",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
+    },
+    "AAL": {
+        "name": "American Airlines Group",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
+    },
+    "LUV": {
+        "name": "Southwest Airlines",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NYSE",
+    },
+    "ALK": {
+        "name": "Alaska Air Group",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NYSE",
+    },
+    "JBLU": {
+        "name": "JetBlue Airways",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
+    },
+    "ULCC": {
+        "name": "Frontier Group Holdings",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
+    },
+    "ALGT": {
+        "name": "Allegiant Travel",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
+    },
+    "SKYW": {
+        "name": "SkyWest",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
+    },
+    "SNCY": {
+        "name": "Sun Country Airlines",
+        "category": "Consumer Cyclical",
+        "sector": "Airlines",
+        "exchange": "NASDAQ",
     }
-    
 }
